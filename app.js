@@ -1,0 +1,769 @@
+const demoTracks = {
+  "bon jovi": ["Livin' on a Prayer", "It's My Life", "Always", "You Give Love a Bad Name"],
+  "billy joel": ["Piano Man", "Uptown Girl", "Vienna", "Just the Way You Are"],
+  "heart": ["Alone", "Barracuda", "Crazy on You", "What About Love"]
+};
+
+const databaseName = "songnote";
+const databaseVersion = 2;
+const legacyStorageKey = "songnote.customTracks.v1";
+const artistStoreName = "artists";
+const songStoreName = "songs";
+const legacyTrackStoreName = "customTracks";
+const artistForm = document.querySelector("#artist-form");
+const artistInput = document.querySelector("#artist-input");
+const artistList = document.querySelector("#artist-list");
+const homeArtistList = document.querySelector("#home-artist-list");
+const trackInput = document.querySelector("#track-input");
+const trackList = document.querySelector("#track-list");
+const addTrackForm = document.querySelector("#add-track-form");
+const songNotesForm = document.querySelector("#song-notes-form");
+const lyricsInput = document.querySelector("#lyrics-input");
+const translationInput = document.querySelector("#translation-input");
+const lookupWordButton = document.querySelector("#lookup-word-button");
+const translateSelectionButton = document.querySelector("#translate-selection-button");
+const translationEndpointInput = document.querySelector("#translation-endpoint-input");
+const saveTranslationEndpointButton = document.querySelector("#save-translation-endpoint-button");
+const translationSettingsStatus = document.querySelector("#translation-settings-status");
+const dictionaryResults = document.querySelector("#dictionary-results");
+const dictionaryTitle = document.querySelector("#dictionary-title");
+const dictionaryContent = document.querySelector("#dictionary-content");
+const appendTranslationButton = document.querySelector("#append-translation-button");
+const notesStatus = document.querySelector("#notes-status");
+const storageStatus = document.querySelector("#storage-status");
+const offlineLabel = document.querySelector("#offline-label");
+const offlineStatusText = document.querySelector("#offline-status-text");
+const resultsTitle = document.querySelector("#results-title");
+const resultsCaption = document.querySelector("#results-caption");
+const trackCount = document.querySelector("#track-count");
+const selectionPanel = document.querySelector("#selection-panel");
+const selectedTitle = document.querySelector("#selected-title");
+const selectedArtist = document.querySelector("#selected-artist");
+const translationEndpointStorageKey = "songnote.translationEndpoint.v1";
+const translationCallbackPrefix = "songnoteTranslationCallback_";
+let activeArtist = "";
+let selectedSong = null;
+let selectedButton = null;
+let savingTrack = false;
+let savingNotes = false;
+let lookupRequestId = 0;
+let translationCallbackSequence = 0;
+let artists = [];
+let songs = [];
+let databasePromise;
+const storageReady = initializeStorage();
+
+function showView(viewId) {
+  document.querySelectorAll(".app-view").forEach((view) => {
+    view.hidden = view.id !== viewId;
+  });
+  const navViewId = viewId === "songs-view" || viewId === "detail-view" ? "artists-view" : viewId;
+  document.querySelectorAll(".primary-nav [data-view-target]").forEach((button) => {
+    const isCurrent = button.dataset.viewTarget === navViewId;
+    button.classList.toggle("is-active", isCurrent);
+    if (isCurrent) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+document.querySelectorAll("[data-view-target]").forEach((button) => {
+  button.addEventListener("click", () => showView(button.dataset.viewTarget));
+});
+
+document.querySelector(".brand").addEventListener("click", (event) => {
+  event.preventDefault();
+  showView("home-view");
+});
+
+function openDatabase() {
+  if (!("indexedDB" in window)) {
+    return Promise.reject(new Error("このブラウザではIndexedDBを利用できません。"));
+  }
+  if (databasePromise) return databasePromise;
+
+  databasePromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(databaseName, databaseVersion);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains(artistStoreName)) {
+        database.createObjectStore(artistStoreName, { keyPath: "artistKey" });
+      }
+      if (!database.objectStoreNames.contains(songStoreName)) {
+        const store = database.createObjectStore(songStoreName, { keyPath: "id" });
+        store.createIndex("artistKey", "artistKey", { unique: false });
+        store.createIndex("artistTitle", ["artistKey", "titleKey"], { unique: true });
+      }
+      if (!database.objectStoreNames.contains(legacyTrackStoreName)) {
+        database.createObjectStore(legacyTrackStoreName, { keyPath: "artistKey" });
+      }
+    };
+    request.onsuccess = () => {
+      const database = request.result;
+      database.onversionchange = () => {
+        database.close();
+        databasePromise = undefined;
+      };
+      resolve(database);
+    };
+    request.onerror = () => reject(request.error || new Error("データベースを開けませんでした。"));
+    request.onblocked = () => reject(new Error("別のタブがデータベースを使用中です。"));
+  });
+  return databasePromise;
+}
+
+function readDatabase(database) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(
+      [artistStoreName, songStoreName, legacyTrackStoreName],
+      "readonly"
+    );
+    const requests = [
+      transaction.objectStore(artistStoreName).getAll(),
+      transaction.objectStore(songStoreName).getAll(),
+      transaction.objectStore(legacyTrackStoreName).getAll()
+    ];
+    const values = [];
+    requests.forEach((request, index) => {
+      request.onsuccess = () => {
+        values[index] = request.result;
+      };
+      request.onerror = () => reject(request.error || new Error("保存データを読み込めませんでした。"));
+    });
+    transaction.oncomplete = () => resolve({
+      artists: values[0] || [],
+      songs: values[1] || [],
+      legacyTracks: values[2] || []
+    });
+    transaction.onabort = () => reject(transaction.error || new Error("保存データの読み込みに失敗しました。"));
+  });
+}
+
+function normalizeArtist(artist) {
+  return artist.trim().toLocaleLowerCase();
+}
+
+function normalizeTitle(title) {
+  return title.trim().toLocaleLowerCase();
+}
+
+function songId(artistKey, titleKey) {
+  return `${artistKey}\u0000${titleKey}`;
+}
+
+function makeSong(artist, title, lyrics, translation) {
+  const artistKey = normalizeArtist(artist);
+  const titleKey = normalizeTitle(title);
+  return {
+    id: songId(artistKey, titleKey),
+    artistKey,
+    artist,
+    title,
+    titleKey,
+    lyrics,
+    translation,
+    updatedAt: Date.now()
+  };
+}
+
+function saveRecords(artistRecords, songRecords) {
+  return openDatabase().then((database) => new Promise((resolve, reject) => {
+    const transaction = database.transaction([artistStoreName, songStoreName], "readwrite");
+    const artistStore = transaction.objectStore(artistStoreName);
+    const songStore = transaction.objectStore(songStoreName);
+    artistRecords.forEach((artist) => artistStore.put(artist));
+    songRecords.forEach((song) => songStore.put(song));
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error || new Error("データを保存できませんでした。"));
+    transaction.onabort = () => reject(transaction.error || new Error("データの保存に失敗しました。"));
+  }));
+}
+
+function parseLegacyTracks() {
+  try {
+    const saved = localStorage.getItem(legacyStorageKey);
+    if (!saved) return [];
+    const parsed = JSON.parse(saved);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("以前の曲データの形式が正しくありません。");
+    }
+    return Object.entries(parsed).flatMap(([artistKey, titles]) => (
+      Array.isArray(titles)
+        ? titles.filter((title) => typeof title === "string")
+          .map((title) => makeSong(artistKey, title, "", ""))
+        : []
+    ));
+  } catch (error) {
+    console.warn("以前の曲データを確認できませんでした。", error);
+    return [];
+  }
+}
+
+async function initializeStorage() {
+  try {
+    const database = await openDatabase();
+    const existing = await readDatabase(database);
+    const artistRecords = existing.artists.slice();
+    const songRecords = existing.songs.slice();
+    const knownArtists = new Set(artistRecords.map((artist) => artist.artistKey));
+    const knownSongs = new Set(songRecords.map((song) => song.id));
+    const legacySongs = [...existing.legacyTracks.flatMap((record) => (
+      typeof record.artistKey === "string" && Array.isArray(record.tracks)
+        ? record.tracks.filter((title) => typeof title === "string")
+          .map((title) => makeSong(record.artistKey, title, "", ""))
+        : []
+    )), ...parseLegacyTracks()];
+
+    legacySongs.forEach((song) => {
+      if (!knownSongs.has(song.id)) {
+        songRecords.push(song);
+        knownSongs.add(song.id);
+      }
+      if (!knownArtists.has(song.artistKey)) {
+        artistRecords.push({ artistKey: song.artistKey, name: song.artist });
+        knownArtists.add(song.artistKey);
+      }
+    });
+    if (artistRecords.length !== existing.artists.length || songRecords.length !== existing.songs.length) {
+      await saveRecords(
+        artistRecords.filter((artist) => !existing.artists.some((saved) => saved.artistKey === artist.artistKey)),
+        songRecords.filter((song) => !existing.songs.some((saved) => saved.id === song.id))
+      );
+    }
+    artists = artistRecords;
+    songs = songRecords;
+    try {
+      localStorage.removeItem(legacyStorageKey);
+    } catch (error) {
+      console.warn("以前の曲データを削除できませんでした。", error);
+    }
+    renderArtists();
+    storageStatus.textContent = "アーティスト・曲・歌詞はこの端末に保存されます。";
+    return true;
+  } catch (error) {
+    console.error("保存データを読み込めませんでした。", error);
+    storageStatus.textContent = "データを読み込めませんでした。ブラウザの設定をご確認ください。";
+    return false;
+  }
+}
+
+function findSong(artist, title) {
+  const id = songId(normalizeArtist(artist), normalizeTitle(title));
+  return songs.find((song) => song.id === id);
+}
+
+function getTracks(artist) {
+  const key = normalizeArtist(artist);
+  const demo = demoTracks[key] || [];
+  const saved = songs.filter((song) => song.artistKey === key).map((song) => song.title);
+  return [...demo, ...saved.filter((title) => !demo.some((demoTitle) => normalizeTitle(demoTitle) === normalizeTitle(title)))];
+}
+
+function showEmptyMessage(message) {
+  const empty = document.createElement("div");
+  empty.className = "empty-state";
+  const note = document.createElement("span");
+  note.className = "empty-note";
+  note.setAttribute("aria-hidden", "true");
+  note.textContent = "♫";
+  const text = document.createElement("p");
+  text.textContent = message;
+  empty.append(note, text);
+  trackList.replaceChildren(empty);
+}
+
+function ensureArtist(artist) {
+  const key = normalizeArtist(artist);
+  let record = artists.find((item) => item.artistKey === key);
+  if (!record) {
+    record = { artistKey: key, name: artist.trim() };
+    artists.push(record);
+  }
+  return record;
+}
+
+function renderArtists() {
+  artistList.replaceChildren();
+  homeArtistList.replaceChildren();
+  const sortedArtists = artists.slice().sort((a, b) => a.name.localeCompare(b.name));
+  sortedArtists.forEach((artist) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "artist-card";
+    const cover = document.createElement("span");
+    cover.className = "artist-card-cover";
+    cover.setAttribute("aria-hidden", "true");
+    cover.textContent = artist.name.slice(0, 1).toLocaleUpperCase();
+    const name = document.createElement("span");
+    name.className = "artist-card-name";
+    name.textContent = artist.name;
+    const arrow = document.createElement("span");
+    arrow.className = "artist-card-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "›";
+    button.append(cover, name, arrow);
+    button.setAttribute("aria-pressed", String(normalizeArtist(activeArtist) === artist.artistKey));
+    button.addEventListener("click", () => void searchArtist(artist.name));
+    artistList.append(button);
+    homeArtistList.append(button.cloneNode(true));
+    homeArtistList.lastElementChild.addEventListener("click", () => void searchArtist(artist.name));
+  });
+  if (!artists.length) {
+    const message = document.createElement("span");
+    message.className = "collection-empty";
+    message.textContent = "まだアーティストがいません。アーティストを探して追加しましょう。";
+    artistList.append(message);
+    homeArtistList.append(message.cloneNode(true));
+  }
+}
+
+function resetDictionaryResults() {
+  lookupRequestId += 1;
+  lookupWordButton.disabled = false;
+  translateSelectionButton.disabled = false;
+  dictionaryResults.hidden = true;
+  dictionaryTitle.textContent = "";
+  dictionaryContent.replaceChildren();
+  dictionaryContent.classList.remove("translation-result");
+  appendTranslationButton.hidden = true;
+}
+
+function getSelectedText() {
+  return lyricsInput.value.slice(lyricsInput.selectionStart, lyricsInput.selectionEnd).trim();
+}
+
+function showLookupMessage(title, message) {
+  dictionaryResults.hidden = false;
+  dictionaryTitle.textContent = title;
+  dictionaryContent.textContent = message;
+  dictionaryContent.classList.remove("translation-result");
+  appendTranslationButton.hidden = true;
+}
+
+function setLookupButtonsDisabled(disabled) {
+  lookupWordButton.disabled = disabled;
+  translateSelectionButton.disabled = disabled;
+}
+
+function getTranslationEndpoint(value) {
+  let endpoint;
+  try {
+    endpoint = new URL(value.trim());
+  } catch {
+    return null;
+  }
+  if (
+    endpoint.protocol !== "https:" ||
+    endpoint.hostname !== "script.google.com" ||
+    endpoint.username ||
+    endpoint.password ||
+    !/^\/macros\/s\/[^/]+\/exec$/.test(endpoint.pathname) ||
+    endpoint.search ||
+    endpoint.hash
+  ) {
+    return null;
+  }
+  return endpoint;
+}
+
+function requestTranslation(text, endpoint) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const callbackName = `${translationCallbackPrefix}${Date.now().toString(36)}_${++translationCallbackSequence}`;
+    let settled = false;
+    const cleanup = () => {
+      window.clearTimeout(timeoutId);
+      script.remove();
+      delete window[callbackName];
+    };
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      callback(value);
+    };
+    const timeoutId = window.setTimeout(() => {
+      finish(reject, new Error("翻訳がタイムアウトしました。接続設定と通信状態を確認してください。"));
+    }, 30000);
+
+    window[callbackName] = (result) => {
+      if (!result || result.ok !== true || typeof result.translation !== "string") {
+        finish(reject, new Error(result && result.error ? result.error : "翻訳結果を受け取れませんでした。"));
+        return;
+      }
+      finish(resolve, result.translation);
+    };
+    endpoint.searchParams.set("callback", callbackName);
+    endpoint.searchParams.set("text", text);
+    if (endpoint.href.length > 1800) {
+      finish(reject, new Error("選択範囲が長すぎます。6行以内の短い範囲を選択してください。"));
+      return;
+    }
+    script.onerror = () => finish(reject, new Error("Apps Scriptに接続できません。URL・公開設定・通信状態を確認してください。"));
+    script.src = endpoint.href;
+    document.head.append(script);
+  });
+}
+
+try {
+  translationEndpointInput.value = localStorage.getItem(translationEndpointStorageKey) || "";
+  translationSettingsStatus.textContent = translationEndpointInput.value
+    ? "翻訳URLをこの端末から読み込みました。"
+    : "初回はApps ScriptのウェブアプリURLを設定してください。";
+} catch (error) {
+  console.error("Could not read the saved Apps Script URL.", error);
+  translationSettingsStatus.textContent = "端末内保存が使えません。URLを入力すれば、この画面を開いている間は翻訳できます。";
+}
+
+saveTranslationEndpointButton.addEventListener("click", () => {
+  const endpoint = getTranslationEndpoint(translationEndpointInput.value);
+  if (!endpoint) {
+    translationSettingsStatus.textContent = "Apps Scriptの /exec URLを入力してください。";
+    return;
+  }
+  translationEndpointInput.value = endpoint.href;
+  try {
+    localStorage.setItem(translationEndpointStorageKey, endpoint.href);
+    translationSettingsStatus.textContent = "翻訳URLをこの端末に保存しました。";
+  } catch (error) {
+    console.error("Could not save the Apps Script URL.", error);
+    translationSettingsStatus.textContent = "端末内に保存できませんでした。URLを入力したままなら翻訳できます。";
+  }
+});
+
+function renderDictionaryResults(word, entries) {
+  dictionaryResults.hidden = false;
+  dictionaryTitle.textContent = `${word} の辞書結果`;
+  dictionaryContent.replaceChildren();
+  dictionaryContent.classList.remove("translation-result");
+  appendTranslationButton.hidden = true;
+
+  const validEntries = entries.filter((entry) => entry && Array.isArray(entry.meanings));
+  if (!validEntries.length) {
+    dictionaryContent.textContent = "この単語の辞書データは見つかりませんでした。";
+    return;
+  }
+
+  validEntries.slice(0, 3).forEach((entry) => {
+    const article = document.createElement("article");
+    article.className = "dictionary-entry";
+    const wordHeading = document.createElement("h4");
+    wordHeading.textContent = entry.word || word;
+    article.append(wordHeading);
+
+    if (entry.phonetic) {
+      const phonetic = document.createElement("p");
+      phonetic.className = "dictionary-phonetic";
+      phonetic.textContent = entry.phonetic;
+      article.append(phonetic);
+    }
+
+    let definitionCount = 0;
+    entry.meanings.forEach((meaning) => {
+      if (definitionCount >= 8 || !meaning || !Array.isArray(meaning.definitions)) return;
+      const meaningSection = document.createElement("div");
+      meaningSection.className = "dictionary-meaning";
+      const partOfSpeech = document.createElement("p");
+      partOfSpeech.className = "dictionary-part-of-speech";
+      partOfSpeech.textContent = meaning.partOfSpeech || "意味";
+      const definitions = document.createElement("ol");
+      meaning.definitions.slice(0, 8 - definitionCount).forEach((definition) => {
+        if (!definition || typeof definition.definition !== "string") return;
+        const item = document.createElement("li");
+        item.append(document.createTextNode(definition.definition));
+        if (typeof definition.example === "string" && definition.example) {
+          const example = document.createElement("span");
+          example.className = "dictionary-example";
+          example.textContent = `例: ${definition.example}`;
+          item.append(example);
+        }
+        definitions.append(item);
+        definitionCount += 1;
+      });
+      if (definitions.childElementCount) {
+        meaningSection.append(partOfSpeech, definitions);
+        article.append(meaningSection);
+      }
+    });
+
+    if (article.querySelector(".dictionary-meaning")) dictionaryContent.append(article);
+  });
+
+  if (!dictionaryContent.childElementCount) {
+    dictionaryContent.textContent = "この単語の辞書データは見つかりませんでした。";
+  }
+}
+
+lookupWordButton.addEventListener("click", async () => {
+  const selectedText = getSelectedText();
+  const word = selectedText.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, "");
+  if (!word) {
+    showLookupMessage("検索する単語を選択してください", "歌詞欄で英単語を選択してから「辞書検索」を押してください。");
+    lyricsInput.focus();
+    return;
+  }
+  if (!/^[A-Za-z]+(?:['-][A-Za-z]+)*$/.test(word)) {
+    showLookupMessage("1語ずつ検索してください", "熟語や文章の和訳には「選択部分を和訳」を使ってください。");
+    return;
+  }
+
+  const requestId = ++lookupRequestId;
+  setLookupButtonsDisabled(true);
+  dictionaryResults.hidden = false;
+  dictionaryTitle.textContent = `${word} を検索中...`;
+  dictionaryContent.replaceChildren();
+  dictionaryContent.classList.remove("translation-result");
+  appendTranslationButton.hidden = true;
+  try {
+    const response = await fetch(
+      `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word.toLowerCase())}`
+    );
+    if (requestId !== lookupRequestId) return;
+    if (response.status === 404) {
+      dictionaryTitle.textContent = `${word} は見つかりませんでした`;
+      dictionaryContent.textContent = "スペルを確認して、もう一度検索してください。";
+      return;
+    }
+    if (!response.ok) throw new Error(`Free Dictionary API returned ${response.status}.`);
+    const entries = await response.json();
+    if (requestId === lookupRequestId) renderDictionaryResults(word, entries);
+  } catch (error) {
+    if (requestId !== lookupRequestId) return;
+    console.error("Dictionary lookup failed.", error);
+    dictionaryTitle.textContent = "辞書を検索できませんでした";
+    dictionaryContent.textContent = "オンライン接続を確認して、もう一度お試しください。";
+  } finally {
+    if (requestId === lookupRequestId) setLookupButtonsDisabled(false);
+  }
+});
+
+appendTranslationButton.addEventListener("click", () => {
+  const translation = dictionaryContent.textContent;
+  if (!translation || !dictionaryContent.classList.contains("translation-result")) return;
+  const separator = translationInput.value && !translationInput.value.endsWith("\n") ? "\n" : "";
+  translationInput.value += separator + translation;
+  notesStatus.textContent = "和訳欄に追加しました。内容を確認して「歌詞と和訳を保存」を押してください。";
+  translationInput.focus();
+});
+
+translateSelectionButton.addEventListener("click", async () => {
+  const selectedText = getSelectedText();
+  const endpoint = getTranslationEndpoint(translationEndpointInput.value);
+  if (!selectedText) {
+    showLookupMessage("和訳する範囲を選択してください", "歌詞欄で英語の単語・熟語、または最大6行を選択してください。");
+    lyricsInput.focus();
+    return;
+  }
+  if (selectedText.length > 1200 || selectedText.split(/\r?\n/).length > 6) {
+    showLookupMessage("選択範囲が長すぎます", "最大6行・1,200文字以内の範囲を選択してください。");
+    return;
+  }
+  if (!endpoint) {
+    showLookupMessage("翻訳URLを設定してください", "「翻訳の接続設定」にApps Scriptの /exec URLを入力して保存してください。");
+    translationEndpointInput.focus();
+    return;
+  }
+
+  const requestId = ++lookupRequestId;
+  setLookupButtonsDisabled(true);
+  dictionaryResults.hidden = false;
+  dictionaryTitle.textContent = "選択部分を翻訳中...";
+  dictionaryContent.replaceChildren();
+  dictionaryContent.classList.remove("translation-result");
+  appendTranslationButton.hidden = true;
+  try {
+    const translation = await requestTranslation(selectedText, endpoint);
+    if (requestId !== lookupRequestId) return;
+    dictionaryTitle.textContent = "和訳";
+    dictionaryContent.textContent = translation;
+    dictionaryContent.classList.add("translation-result");
+    appendTranslationButton.hidden = false;
+  } catch (error) {
+    if (requestId !== lookupRequestId) return;
+    console.error("Translation failed.", error);
+    showLookupMessage("翻訳できませんでした", error.message || "接続設定と通信状態を確認してください。");
+  } finally {
+    if (requestId === lookupRequestId) setLookupButtonsDisabled(false);
+  }
+});
+
+function selectTrack(button, title) {
+  const song = findSong(activeArtist, title);
+  selectedSong = { artist: activeArtist, title };
+  resetDictionaryResults();
+  if (selectedButton) selectedButton.setAttribute("aria-pressed", "false");
+  selectedButton = button;
+  selectedButton.setAttribute("aria-pressed", "true");
+  selectedTitle.textContent = title;
+  selectedArtist.textContent = activeArtist;
+  selectionPanel.hidden = false;
+  songNotesForm.hidden = false;
+  lyricsInput.value = song ? song.lyrics : "";
+  translationInput.value = song ? song.translation : "";
+  notesStatus.textContent = song && (song.lyrics || song.translation)
+    ? "保存済みの歌詞・和訳を表示しています。"
+    : "歌詞と和訳を入力して保存してください。";
+  showView("detail-view");
+}
+
+function renderTracks() {
+  const tracks = getTracks(activeArtist);
+  trackList.replaceChildren();
+  selectedButton = null;
+  selectedSong = null;
+  resetDictionaryResults();
+  selectionPanel.hidden = true;
+  songNotesForm.hidden = true;
+  resultsTitle.textContent = `${activeArtist} の曲`;
+  resultsCaption.textContent = tracks.length
+    ? "気になる曲を選んで歌詞・和訳を記録"
+    : "曲名を手入力してリストに追加できます";
+  trackCount.hidden = false;
+  trackCount.textContent = `${tracks.length} 曲`;
+  addTrackForm.hidden = false;
+
+  if (!tracks.length) {
+    showEmptyMessage("まだ曲がありません。下のフォームから追加できます。");
+    return;
+  }
+  tracks.forEach((title) => {
+    const button = document.createElement("button");
+    button.className = "track-item";
+    button.type = "button";
+    button.setAttribute("aria-pressed", "false");
+    const icon = document.createElement("span");
+    icon.className = "track-play";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = "♫";
+    const name = document.createElement("span");
+    name.className = "track-name";
+    name.textContent = title;
+    const arrow = document.createElement("span");
+    arrow.className = "track-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "›";
+    button.append(icon, name, arrow);
+    button.addEventListener("click", () => selectTrack(button, title));
+    trackList.append(button);
+  });
+}
+
+async function searchArtist(artist) {
+  if (!(await storageReady)) return;
+  const name = artist.trim();
+  if (!name) {
+    artistInput.focus();
+    return;
+  }
+  const record = ensureArtist(name);
+  try {
+    await saveRecords([record], []);
+    activeArtist = record.name;
+    artistInput.value = record.name;
+    renderArtists();
+    renderTracks();
+    showView("songs-view");
+  } catch (error) {
+    console.error("The artist could not be saved to IndexedDB.", error);
+    storageStatus.textContent = "アーティストを保存できませんでした。空き容量をご確認ください。";
+  }
+}
+
+artistForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void searchArtist(artistInput.value);
+});
+
+document.querySelectorAll(".artist-chip:not(.saved-artist-chip)").forEach((button) => {
+  button.addEventListener("click", () => void searchArtist(button.dataset.artist));
+});
+
+addTrackForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (savingTrack) return;
+  savingTrack = true;
+  try {
+    if (!(await storageReady)) {
+      trackInput.setCustomValidity("保存機能を利用できません。ブラウザの設定をご確認ください。");
+      trackInput.reportValidity();
+      trackInput.setCustomValidity("");
+      return;
+    }
+    const title = trackInput.value.trim();
+    if (!title || !activeArtist) return;
+    if (getTracks(activeArtist).some((track) => normalizeTitle(track) === normalizeTitle(title))) {
+      trackInput.setCustomValidity("この曲はすでにリストにあります。");
+      trackInput.reportValidity();
+      trackInput.setCustomValidity("");
+      return;
+    }
+    const artist = ensureArtist(activeArtist);
+    const song = makeSong(artist.name, title, "", "");
+    await saveRecords([artist], [song]);
+    songs.push(song);
+    renderArtists();
+    trackInput.value = "";
+    renderTracks();
+    const addedTrack = Array.from(trackList.querySelectorAll(".track-item"))
+      .find((button) => button.querySelector(".track-name").textContent === title);
+    if (addedTrack) selectTrack(addedTrack, title);
+  } catch (error) {
+    console.error("The track could not be saved to IndexedDB.", error);
+    trackInput.setCustomValidity("保存できませんでした。ブラウザの空き容量をご確認ください。");
+    trackInput.reportValidity();
+    trackInput.setCustomValidity("");
+  } finally {
+    savingTrack = false;
+  }
+});
+
+songNotesForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (savingNotes || !selectedSong) return;
+  savingNotes = true;
+  try {
+    if (!(await storageReady)) throw new Error("保存機能を利用できません。ブラウザの設定をご確認ください。");
+    const artist = ensureArtist(selectedSong.artist);
+    const song = makeSong(
+      artist.name,
+      selectedSong.title,
+      lyricsInput.value,
+      translationInput.value
+    );
+    await saveRecords([artist], [song]);
+    const existingIndex = songs.findIndex((item) => item.id === song.id);
+    if (existingIndex < 0) songs.push(song);
+    else songs[existingIndex] = song;
+    notesStatus.textContent = "歌詞と和訳をこの端末に保存しました。";
+    storageStatus.textContent = "アーティスト・曲・歌詞はこの端末に保存されます。";
+    renderArtists();
+  } catch (error) {
+    console.error("Lyrics and translation could not be saved.", error);
+    notesStatus.textContent = "保存できませんでした。ブラウザの空き容量や設定をご確認ください。";
+  } finally {
+    savingNotes = false;
+  }
+});
+
+if ("serviceWorker" in navigator) {
+  if (!window.isSecureContext) {
+    offlineLabel.classList.add("is-error");
+    offlineStatusText.textContent = "PCなしで使うにはHTTPSが必要です";
+  } else {
+    offlineStatusText.textContent = "端末内保存を準備中...";
+    window.addEventListener("load", async () => {
+      try {
+        await navigator.serviceWorker.register("./sw.js");
+        await navigator.serviceWorker.ready;
+        offlineStatusText.textContent = "端末保存OK（PC接続不要）";
+      } catch (error) {
+        console.error("Offline support could not be enabled.", error);
+        offlineLabel.classList.add("is-error");
+        offlineStatusText.textContent = "端末内保存の準備に失敗しました";
+      }
+    });
+  }
+} else {
+  offlineLabel.classList.add("is-error");
+  offlineStatusText.textContent = "このブラウザは端末内保存に対応していません";
+}

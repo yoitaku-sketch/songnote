@@ -1,0 +1,8 @@
+{
+  "liveServer.settings.useLocalIp": true,
+  "liveServer.settings.https": {
+    "enable": true,
+    "cert": "C:\\app\\music-study-pwa\\.local-https\\server-cert.pem",
+    "key": "C:\\app\\music-study-pwa\\.local-https\\server-key.pem"
+  }
+}
