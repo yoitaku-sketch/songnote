@@ -20,6 +20,10 @@ const addTrackForm = document.querySelector("#add-track-form");
 const songNotesForm = document.querySelector("#song-notes-form");
 const lyricsInput = document.querySelector("#lyrics-input");
 const translationInput = document.querySelector("#translation-input");
+const lyricsTab = document.querySelector("#lyrics-tab");
+const translationTab = document.querySelector("#translation-tab");
+const lyricsPanel = document.querySelector("#lyrics-panel");
+const translationPanel = document.querySelector("#translation-panel");
 const lookupWordButton = document.querySelector("#lookup-word-button");
 const translateSelectionButton = document.querySelector("#translate-selection-button");
 const translationEndpointInput = document.querySelector("#translation-endpoint-input");
@@ -52,6 +56,37 @@ let artists = [];
 let songs = [];
 let databasePromise;
 const storageReady = initializeStorage();
+
+function setNotesTab(tab, focusTab = false) {
+  const showLyrics = tab === "lyrics";
+  lyricsTab.setAttribute("aria-selected", String(showLyrics));
+  lyricsTab.tabIndex = showLyrics ? 0 : -1;
+  lyricsTab.classList.toggle("is-active", showLyrics);
+  translationTab.setAttribute("aria-selected", String(!showLyrics));
+  translationTab.tabIndex = showLyrics ? -1 : 0;
+  translationTab.classList.toggle("is-active", !showLyrics);
+  lyricsPanel.hidden = !showLyrics;
+  translationPanel.hidden = showLyrics;
+  if (focusTab) (showLyrics ? lyricsTab : translationTab).focus();
+}
+
+lyricsTab.addEventListener("click", () => setNotesTab("lyrics"));
+translationTab.addEventListener("click", () => setNotesTab("translation"));
+[lyricsTab, translationTab].forEach((tab) => {
+  tab.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      const currentIndex = [lyricsTab, translationTab].indexOf(tab);
+      const nextIndex = event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? 1
+          : (currentIndex + (event.key === "ArrowRight" ? 1 : -1) + 2) % 2;
+      const nextTab = nextIndex === 0 ? "lyrics" : "translation";
+      setNotesTab(nextTab, true);
+    }
+  });
+});
 
 function showView(viewId) {
   document.querySelectorAll(".app-view").forEach((view) => {
@@ -543,6 +578,7 @@ appendTranslationButton.addEventListener("click", () => {
   const separator = translationInput.value && !translationInput.value.endsWith("\n") ? "\n" : "";
   translationInput.value += separator + translation;
   notesStatus.textContent = "和訳欄に追加しました。内容を確認して「歌詞と和訳を保存」を押してください。";
+  setNotesTab("translation");
   translationInput.focus();
 });
 
@@ -598,6 +634,7 @@ function selectTrack(button, title) {
   selectedArtist.textContent = activeArtist;
   selectionPanel.hidden = false;
   songNotesForm.hidden = false;
+  setNotesTab("lyrics");
   lyricsInput.value = song ? song.lyrics : "";
   translationInput.value = song ? song.translation : "";
   notesStatus.textContent = song && (song.lyrics || song.translation)

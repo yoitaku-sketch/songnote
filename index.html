@@ -130,24 +130,32 @@
             </div>
             <form id="song-notes-form" class="song-notes-form" hidden>
               <div class="notes-heading">
-                <label for="lyrics-input">歌詞・学習メモ</label>
+                <div class="notes-tabs" role="tablist" aria-label="入力する内容">
+                  <button id="lyrics-tab" class="notes-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="lyrics-panel" tabindex="0">歌詞</button>
+                  <button id="translation-tab" class="notes-tab" type="button" role="tab" aria-selected="false" aria-controls="translation-panel" tabindex="-1">和訳</button>
+                </div>
                 <span>この端末に保存</span>
               </div>
-              <textarea id="lyrics-input" name="lyrics" rows="5" maxlength="20000" placeholder="歌詞や気になったフレーズを入力"></textarea>
-              <label for="translation-input">和訳</label>
-              <textarea id="translation-input" name="translation" rows="5" maxlength="20000" placeholder="自分の言葉で和訳を入力"></textarea>
-              <button class="save-notes-button" type="submit">歌詞と和訳を保存</button>
-              <p id="notes-status" role="status" aria-live="polite">曲を選択してください。</p>
-              <div class="dictionary-controls">
-                <p>歌詞欄で単語・熟語・最大6行を選択（オンライン接続が必要）</p>
-                <button id="lookup-word-button" class="lookup-word-button" type="button">辞書検索</button>
-                <button id="translate-selection-button" class="lookup-word-button" type="button">選択部分を和訳</button>
-              </div>
+              <section id="lyrics-panel" class="notes-panel" role="tabpanel" aria-labelledby="lyrics-tab" tabindex="0">
+                <label class="notes-field-label" for="lyrics-input">歌詞・学習メモ</label>
+                <textarea id="lyrics-input" name="lyrics" rows="12" maxlength="20000" placeholder="歌詞や気になったフレーズを入力"></textarea>
+                <div class="dictionary-controls">
+                  <p>歌詞欄で単語・熟語・最大6行を選択（オンライン接続が必要）</p>
+                  <button id="lookup-word-button" class="lookup-word-button" type="button">辞書検索</button>
+                  <button id="translate-selection-button" class="lookup-word-button" type="button">選択部分を和訳</button>
+                </div>
+              </section>
+              <section id="translation-panel" class="notes-panel" role="tabpanel" aria-labelledby="translation-tab" tabindex="0" hidden>
+                <label class="notes-field-label" for="translation-input">自分の言葉で和訳を入力</label>
+                <textarea id="translation-input" name="translation" rows="12" maxlength="20000" placeholder="歌詞の意味や気づきを自分の言葉で書き留めましょう"></textarea>
+              </section>
               <section id="dictionary-results" class="dictionary-results" aria-live="polite" hidden>
                 <h3 id="dictionary-title"></h3>
                 <div id="dictionary-content"></div>
                 <button id="append-translation-button" class="lookup-word-button append-translation-button" type="button" hidden>和訳欄に追加</button>
               </section>
+              <button class="save-notes-button" type="submit">歌詞・和訳を保存</button>
+              <p id="notes-status" role="status" aria-live="polite">曲を選択してください。</p>
             </form>
           </div>
         </section>
