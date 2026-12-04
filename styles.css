@@ -253,8 +253,17 @@ button {
   gap: 12px;
 }
 
+.artist-card-row,
+.track-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+}
+
 .artist-card {
   display: flex;
+  flex: 1;
   min-width: 0;
   align-items: center;
   gap: 12px;
@@ -266,6 +275,14 @@ button {
   cursor: pointer;
   text-align: left;
   transition: border-color .16s, transform .16s, background .16s;
+}
+
+.artist-card-row:nth-child(3n + 2) .artist-card-cover {
+  background: linear-gradient(145deg, #b88d65, #78573f);
+}
+
+.artist-card-row:nth-child(3n) .artist-card-cover {
+  background: linear-gradient(145deg, #7a8fa0, #465b70);
 }
 
 .artist-card:hover {
@@ -293,14 +310,6 @@ button {
   font-weight: 600;
 }
 
-.artist-card:nth-child(3n + 2) .artist-card-cover {
-  background: linear-gradient(145deg, #b88d65, #78573f);
-}
-
-.artist-card:nth-child(3n) .artist-card-cover {
-  background: linear-gradient(145deg, #7a8fa0, #465b70);
-}
-
 .artist-card-name {
   overflow: hidden;
   font-size: 12px;
@@ -313,6 +322,24 @@ button {
   margin-left: auto;
   color: #a3a69d;
   font-size: 18px;
+}
+
+.rename-item-button {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid #e6e5de;
+  border-radius: 9px;
+  color: #676c64;
+  background: #fff;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.rename-item-button:hover {
+  border-color: #bed0bf;
+  color: var(--green-dark);
+  background: #f7faf5;
 }
 
 .collection-empty {
@@ -697,6 +724,60 @@ h1 span {
   margin-top: 16px;
 }
 
+.artist-info-panel {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #eeece5;
+}
+
+.artist-info-panel h2 {
+  margin: 0 0 10px;
+  color: #373a35;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.artist-info-panel > p {
+  margin: 0;
+  color: #85877f;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.artist-info-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin: 0;
+}
+
+.artist-info-details > div {
+  min-width: 0;
+}
+
+.artist-info-details dt {
+  margin-bottom: 3px;
+  color: #85877f;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.artist-info-details dd {
+  margin: 0;
+  color: #373a35;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.artist-info-description-row {
+  grid-column: 1 / -1;
+}
+
+.artist-info-description-row dd {
+  white-space: pre-wrap;
+}
+
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -730,7 +811,9 @@ h1 span {
 
 .track-item {
   display: flex;
+  flex: 1;
   width: 100%;
+  min-width: 0;
   min-height: 48px;
   align-items: center;
   gap: 11px;
@@ -778,6 +861,95 @@ h1 span {
   margin-left: auto;
   color: #a3a69d;
   font-size: 15px;
+}
+
+.track-row .rename-item-button {
+  min-height: 40px;
+}
+
+.rename-dialog {
+  width: min(420px, calc(100% - 32px));
+  padding: 24px;
+  border: 1px solid rgba(50, 63, 48, .12);
+  border-radius: 16px;
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: 0 18px 60px rgba(32, 38, 30, .2);
+}
+
+.rename-dialog::backdrop {
+  background: rgba(31, 37, 31, .42);
+}
+
+.rename-form {
+  display: grid;
+  gap: 12px;
+}
+
+.rename-form h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.rename-form label {
+  color: #676c64;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rename-form input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid #e6e5de;
+  border-radius: 9px;
+  outline: none;
+  color: var(--ink);
+  background: #fff;
+  font-size: 16px;
+}
+
+.rename-form input:focus {
+  border-color: #75a088;
+  box-shadow: 0 0 0 3px rgba(47, 103, 79, .1);
+}
+
+.rename-form > p {
+  min-height: 18px;
+  margin: 0;
+  color: #a24537;
+  font-size: 12px;
+}
+
+.rename-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rename-dialog-actions button {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rename-cancel-button {
+  border: 1px solid #e6e5de;
+  color: #676c64;
+  background: #fff;
+}
+
+.rename-submit-button {
+  border: 0;
+  color: #fff;
+  background: var(--green);
+}
+
+.rename-submit-button:hover {
+  background: var(--green-dark);
 }
 
 .add-track-form {

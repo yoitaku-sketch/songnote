@@ -17,6 +17,36 @@ const homeArtistList = document.querySelector("#home-artist-list");
 const trackInput = document.querySelector("#track-input");
 const trackList = document.querySelector("#track-list");
 const addTrackForm = document.querySelector("#add-track-form");
+const artistInfoPanel = document.querySelector("#artist-info-panel");
+const artistInfoStatus = document.querySelector("#artist-info-status");
+const artistInfoDetails = document.querySelector("#artist-info-details");
+const artistInfoFields = [
+  {
+    key: "artist",
+    row: document.querySelector("#artist-info-artist-row"),
+    value: document.querySelector("#artist-info-artist")
+  },
+  {
+    key: "genre",
+    row: document.querySelector("#artist-info-genre-row"),
+    value: document.querySelector("#artist-info-genre")
+  },
+  {
+    key: "country",
+    row: document.querySelector("#artist-info-country-row"),
+    value: document.querySelector("#artist-info-country")
+  },
+  {
+    key: "formedYear",
+    row: document.querySelector("#artist-info-formed-year-row"),
+    value: document.querySelector("#artist-info-formed-year")
+  },
+  {
+    key: "description",
+    row: document.querySelector("#artist-info-description-row"),
+    value: document.querySelector("#artist-info-description")
+  }
+];
 const songNotesForm = document.querySelector("#song-notes-form");
 const lyricsInput = document.querySelector("#lyrics-input");
 const translationInput = document.querySelector("#translation-input");
@@ -43,15 +73,26 @@ const trackCount = document.querySelector("#track-count");
 const selectionPanel = document.querySelector("#selection-panel");
 const selectedTitle = document.querySelector("#selected-title");
 const selectedArtist = document.querySelector("#selected-artist");
+const renameDialog = document.querySelector("#rename-dialog");
+const renameForm = document.querySelector("#rename-form");
+const renameDialogTitle = document.querySelector("#rename-dialog-title");
+const renameLabel = document.querySelector("#rename-label");
+const renameInput = document.querySelector("#rename-input");
+const renameStatus = document.querySelector("#rename-status");
+const cancelRenameButton = document.querySelector("#cancel-rename-button");
 const translationEndpointStorageKey = "songnote.translationEndpoint.v1";
 const translationCallbackPrefix = "songnoteTranslationCallback_";
+const artistInfoEndpoint = "https://dawn-breeze-4d17.takuya-yoitsu.workers.dev/";
 let activeArtist = "";
 let selectedSong = null;
 let selectedButton = null;
 let savingTrack = false;
 let savingNotes = false;
+let savingRename = false;
 let lookupRequestId = 0;
 let translationCallbackSequence = 0;
+let artistInfoRequestId = 0;
+let renameTarget = null;
 let artists = [];
 let songs = [];
 let databasePromise;
@@ -201,11 +242,13 @@ function makeSong(artist, title, lyrics, translation) {
   };
 }
 
-function saveRecords(artistRecords, songRecords) {
+function saveRecords(artistRecords, songRecords, deletedArtistKeys = [], deletedSongIds = []) {
   return openDatabase().then((database) => new Promise((resolve, reject) => {
     const transaction = database.transaction([artistStoreName, songStoreName], "readwrite");
     const artistStore = transaction.objectStore(artistStoreName);
     const songStore = transaction.objectStore(songStoreName);
+    deletedArtistKeys.forEach((key) => artistStore.delete(key));
+    deletedSongIds.forEach((id) => songStore.delete(id));
     artistRecords.forEach((artist) => artistStore.put(artist));
     songRecords.forEach((song) => songStore.put(song));
     transaction.oncomplete = resolve;
@@ -289,9 +332,24 @@ function findSong(artist, title) {
 
 function getTracks(artist) {
   const key = normalizeArtist(artist);
-  const demo = demoTracks[key] || [];
+  const record = artists.find((item) => item.artistKey === key);
+  const trackRenames = record && record.trackRenames ? record.trackRenames : {};
+  const demo = (demoTracks[key] || []).map((title) => (
+    trackRenames[normalizeTitle(title)] || title
+  ));
   const saved = songs.filter((song) => song.artistKey === key).map((song) => song.title);
   return [...demo, ...saved.filter((title) => !demo.some((demoTitle) => normalizeTitle(demoTitle) === normalizeTitle(title)))];
+}
+
+function getDemoTrackSourceKey(artist, title) {
+  const key = normalizeArtist(artist);
+  const record = artists.find((item) => item.artistKey === key);
+  const trackRenames = record && record.trackRenames ? record.trackRenames : {};
+  const demo = demoTracks[key] || [];
+  const source = demo.find((demoTitle) => (
+    normalizeTitle(trackRenames[normalizeTitle(demoTitle)] || demoTitle) === normalizeTitle(title)
+  ));
+  return source ? normalizeTitle(source) : null;
 }
 
 function showEmptyMessage(message) {
@@ -317,31 +375,47 @@ function ensureArtist(artist) {
   return record;
 }
 
+function createArtistRow(artist) {
+  const row = document.createElement("div");
+  row.className = "artist-card-row";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "artist-card";
+  const cover = document.createElement("span");
+  cover.className = "artist-card-cover";
+  cover.setAttribute("aria-hidden", "true");
+  cover.textContent = artist.name.slice(0, 1).toLocaleUpperCase();
+  const name = document.createElement("span");
+  name.className = "artist-card-name";
+  name.textContent = artist.name;
+  const arrow = document.createElement("span");
+  arrow.className = "artist-card-arrow";
+  arrow.setAttribute("aria-hidden", "true");
+  arrow.textContent = "›";
+  button.append(cover, name, arrow);
+  button.setAttribute("aria-pressed", String(normalizeArtist(activeArtist) === artist.artistKey));
+  button.addEventListener("click", () => void searchArtist(artist.name));
+
+  const renameButton = document.createElement("button");
+  renameButton.type = "button";
+  renameButton.className = "rename-item-button";
+  renameButton.textContent = "編集";
+  renameButton.setAttribute("aria-label", `アーティスト名を変更: ${artist.name}`);
+  renameButton.addEventListener("click", () => openRenameDialog({
+    type: "artist",
+    artistKey: artist.artistKey
+  }));
+  row.append(button, renameButton);
+  return row;
+}
+
 function renderArtists() {
   artistList.replaceChildren();
   homeArtistList.replaceChildren();
   const sortedArtists = artists.slice().sort((a, b) => a.name.localeCompare(b.name));
   sortedArtists.forEach((artist) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "artist-card";
-    const cover = document.createElement("span");
-    cover.className = "artist-card-cover";
-    cover.setAttribute("aria-hidden", "true");
-    cover.textContent = artist.name.slice(0, 1).toLocaleUpperCase();
-    const name = document.createElement("span");
-    name.className = "artist-card-name";
-    name.textContent = artist.name;
-    const arrow = document.createElement("span");
-    arrow.className = "artist-card-arrow";
-    arrow.setAttribute("aria-hidden", "true");
-    arrow.textContent = "›";
-    button.append(cover, name, arrow);
-    button.setAttribute("aria-pressed", String(normalizeArtist(activeArtist) === artist.artistKey));
-    button.addEventListener("click", () => void searchArtist(artist.name));
-    artistList.append(button);
-    homeArtistList.append(button.cloneNode(true));
-    homeArtistList.lastElementChild.addEventListener("click", () => void searchArtist(artist.name));
+    artistList.append(createArtistRow(artist));
+    homeArtistList.append(createArtistRow(artist));
   });
   if (!artists.length) {
     const message = document.createElement("span");
@@ -664,6 +738,8 @@ function renderTracks() {
     return;
   }
   tracks.forEach((title) => {
+    const row = document.createElement("div");
+    row.className = "track-row";
     const button = document.createElement("button");
     button.className = "track-item";
     button.type = "button";
@@ -681,8 +757,214 @@ function renderTracks() {
     arrow.textContent = "›";
     button.append(icon, name, arrow);
     button.addEventListener("click", () => selectTrack(button, title));
-    trackList.append(button);
+    const renameButton = document.createElement("button");
+    renameButton.type = "button";
+    renameButton.className = "rename-item-button";
+    renameButton.textContent = "編集";
+    renameButton.setAttribute("aria-label", `曲名を変更: ${title}`);
+    renameButton.addEventListener("click", () => openRenameDialog({
+      type: "track",
+      artistKey: normalizeArtist(activeArtist),
+      title
+    }));
+    row.append(button, renameButton);
+    trackList.append(row);
   });
+}
+
+function openRenameDialog(target) {
+  const isArtist = target.type === "artist";
+  const artist = artists.find((item) => item.artistKey === target.artistKey);
+  if (!artist) return;
+  const currentName = isArtist
+    ? artist.name
+    : (getTracks(artist.name).find((title) => normalizeTitle(title) === normalizeTitle(target.title)) || "");
+  if (!currentName) return;
+  renameTarget = target;
+  renameDialogTitle.textContent = isArtist ? "アーティスト名を変更" : "曲名を変更";
+  renameLabel.textContent = isArtist ? "新しいアーティスト名" : "新しい曲名";
+  renameInput.value = currentName;
+  renameStatus.textContent = "";
+  if (!renameDialog.open) renameDialog.showModal();
+  renameInput.focus();
+  renameInput.select();
+}
+
+function renameValidationError(message) {
+  const error = new Error(message);
+  error.name = "RenameValidationError";
+  return error;
+}
+
+async function renameArtist(artistKey, newName) {
+  if (!(await storageReady)) throw new Error("保存機能を利用できません。ブラウザの設定をご確認ください。");
+  const artist = artists.find((item) => item.artistKey === artistKey);
+  if (!artist) throw renameValidationError("アーティストが見つかりません。画面を更新してください。");
+  const newKey = normalizeArtist(newName);
+  if (!newKey) throw renameValidationError("アーティスト名を入力してください。");
+  const duplicate = artists.some((item) => item.artistKey !== artistKey && item.artistKey === newKey);
+  const conflictsWithDemo = newKey !== artistKey && Object.prototype.hasOwnProperty.call(demoTracks, newKey);
+  if (duplicate || conflictsWithDemo) {
+    throw renameValidationError("同じ名前がすでに使われています。別の名前を入力してください。");
+  }
+  if (newName === artist.name) return;
+
+  const oldSongs = songs.filter((song) => song.artistKey === artistKey);
+  const tracksToMove = newKey === artistKey
+    ? oldSongs.map((song) => song.title)
+    : getTracks(artist.name);
+  const renamedSongs = tracksToMove.map((title) => {
+    const savedSong = findSong(artist.name, title);
+    return makeSong(
+      newName,
+      title,
+      savedSong ? savedSong.lyrics : "",
+      savedSong ? savedSong.translation : ""
+    );
+  });
+  const renamedArtist = { ...artist, artistKey: newKey, name: newName };
+  const deleteOldRecords = newKey !== artistKey;
+  await saveRecords(
+    [renamedArtist],
+    renamedSongs,
+    deleteOldRecords ? [artistKey] : [],
+    deleteOldRecords ? oldSongs.map((song) => song.id) : []
+  );
+
+  artists = artists.filter((item) => item.artistKey !== artistKey);
+  artists.push(renamedArtist);
+  songs = songs.filter((song) => song.artistKey !== artistKey);
+  songs.push(...renamedSongs);
+  if (normalizeArtist(activeArtist) === artistKey) activeArtist = newName;
+  renderArtists();
+  if (!document.querySelector("#songs-view").hidden) renderTracks();
+}
+
+async function renameTrack(artistKey, oldTitle, newTitle) {
+  if (!(await storageReady)) throw new Error("保存機能を利用できません。ブラウザの設定をご確認ください。");
+  const artist = artists.find((item) => item.artistKey === artistKey);
+  if (!artist) throw renameValidationError("アーティストが見つかりません。画面を更新してください。");
+  const tracks = getTracks(artist.name);
+  const currentTitle = tracks.find((title) => normalizeTitle(title) === normalizeTitle(oldTitle));
+  if (!currentTitle) throw renameValidationError("曲が見つかりません。画面を更新してください。");
+  const newKey = normalizeTitle(newTitle);
+  if (!newKey) throw renameValidationError("曲名を入力してください。");
+  const duplicate = tracks.some((title) => (
+    normalizeTitle(title) !== normalizeTitle(currentTitle) && normalizeTitle(title) === newKey
+  ));
+  if (duplicate) throw renameValidationError("同じ曲名がすでにあります。別の名前を入力してください。");
+
+  const existingSong = findSong(artist.name, currentTitle);
+  const renamedSong = makeSong(
+    artist.name,
+    newTitle,
+    existingSong ? existingSong.lyrics : "",
+    existingSong ? existingSong.translation : ""
+  );
+  const demoSourceKey = getDemoTrackSourceKey(artist.name, currentTitle);
+  let updatedArtist = artist;
+  if (demoSourceKey !== null) {
+    const trackRenames = { ...(artist.trackRenames || {}) };
+    trackRenames[demoSourceKey] = newTitle;
+    updatedArtist = { ...artist, trackRenames };
+  }
+  await saveRecords(
+    demoSourceKey === null ? [] : [updatedArtist],
+    [renamedSong],
+    [],
+    existingSong && existingSong.id !== renamedSong.id ? [existingSong.id] : []
+  );
+
+  if (updatedArtist !== artist) {
+    artists = artists.map((item) => item.artistKey === artistKey ? updatedArtist : item);
+  }
+  songs = songs.filter((song) => (
+    (!existingSong || song.id !== existingSong.id) && song.id !== renamedSong.id
+  ));
+  songs.push(renamedSong);
+  renderTracks();
+}
+
+renameForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (savingRename || !renameTarget) return;
+  const newName = renameInput.value.trim();
+  if (!newName) {
+    renameStatus.textContent = "名前を入力してください。";
+    renameInput.focus();
+    return;
+  }
+
+  savingRename = true;
+  renameForm.querySelector('button[type="submit"]').disabled = true;
+  try {
+    if (renameTarget.type === "artist") {
+      await renameArtist(renameTarget.artistKey, newName);
+    } else {
+      await renameTrack(renameTarget.artistKey, renameTarget.title, newName);
+    }
+    renameDialog.close();
+  } catch (error) {
+    if (error.name !== "RenameValidationError") console.error("The name could not be changed.", error);
+    renameStatus.textContent = error.message || "変更を保存できませんでした。";
+  } finally {
+    savingRename = false;
+    renameForm.querySelector('button[type="submit"]').disabled = false;
+  }
+});
+
+cancelRenameButton.addEventListener("click", () => renameDialog.close());
+renameDialog.addEventListener("close", () => {
+  renameTarget = null;
+  renameStatus.textContent = "";
+});
+
+function getArtistInfoText(value) {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+}
+
+async function loadArtistInfo(artist) {
+  const requestId = ++artistInfoRequestId;
+  artistInfoPanel.hidden = false;
+  artistInfoStatus.hidden = false;
+  artistInfoStatus.textContent = "アーティスト情報を読み込み中...";
+  artistInfoDetails.hidden = true;
+  artistInfoFields.forEach((field) => {
+    field.row.hidden = true;
+    field.value.textContent = "";
+  });
+
+  const url = new URL(artistInfoEndpoint);
+  url.searchParams.set("artist", artist);
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`アーティスト情報の取得に失敗しました（HTTP ${response.status}）。`);
+    const data = await response.json();
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error("アーティスト情報の形式が正しくありません。");
+    }
+    if (requestId !== artistInfoRequestId) return;
+
+    let hasInformation = false;
+    artistInfoFields.forEach((field) => {
+      let value = getArtistInfoText(data[field.key]);
+      if (field.key === "description") value = value.slice(0, 500);
+      field.value.textContent = value;
+      field.row.hidden = !value;
+      if (value) hasInformation = true;
+    });
+    artistInfoDetails.hidden = !hasInformation;
+    artistInfoStatus.textContent = hasInformation
+      ? ""
+      : "アーティスト情報が見つかりませんでした。";
+    artistInfoStatus.hidden = hasInformation;
+  } catch (error) {
+    if (requestId !== artistInfoRequestId) return;
+    console.error("Artist information could not be loaded from the Worker.", error);
+    artistInfoStatus.textContent = "アーティスト情報を取得できませんでした。WorkerのCORS設定と通信状態をご確認ください。";
+  }
 }
 
 async function searchArtist(artist) {
@@ -700,6 +982,7 @@ async function searchArtist(artist) {
     renderArtists();
     renderTracks();
     showView("songs-view");
+    void loadArtistInfo(record.name);
   } catch (error) {
     console.error("The artist could not be saved to IndexedDB.", error);
     storageStatus.textContent = "アーティストを保存できませんでした。空き容量をご確認ください。";

@@ -100,6 +100,17 @@
                 <p>曲がここに表示されます。</p>
               </div>
             </div>
+            <section id="artist-info-panel" class="artist-info-panel" aria-labelledby="artist-info-title" hidden>
+              <h2 id="artist-info-title">アーティスト情報</h2>
+              <p id="artist-info-status" role="status" aria-live="polite"></p>
+              <dl id="artist-info-details" class="artist-info-details" hidden>
+                <div id="artist-info-artist-row"><dt>アーティスト</dt><dd id="artist-info-artist"></dd></div>
+                <div id="artist-info-genre-row"><dt>ジャンル</dt><dd id="artist-info-genre"></dd></div>
+                <div id="artist-info-country-row"><dt>出身国</dt><dd id="artist-info-country"></dd></div>
+                <div id="artist-info-formed-year-row"><dt>活動開始</dt><dd id="artist-info-formed-year"></dd></div>
+                <div id="artist-info-description-row" class="artist-info-description-row"><dt>プロフィール</dt><dd id="artist-info-description"></dd></div>
+              </dl>
+            </section>
             <form id="add-track-form" class="add-track-form" hidden>
               <label for="track-input">曲をリストに追加</label>
               <div class="add-track-controls">
@@ -188,6 +199,19 @@
           </details>
         </details>
       </main>
+
+      <dialog id="rename-dialog" class="rename-dialog" aria-labelledby="rename-dialog-title">
+        <form id="rename-form" class="rename-form">
+          <h2 id="rename-dialog-title">名前を変更</h2>
+          <label id="rename-label" for="rename-input">新しい名前</label>
+          <input id="rename-input" name="name" type="text" maxlength="120" autocomplete="off" required>
+          <p id="rename-status" role="status" aria-live="polite"></p>
+          <div class="rename-dialog-actions">
+            <button id="cancel-rename-button" class="rename-cancel-button" type="button">キャンセル</button>
+            <button class="rename-submit-button" type="submit">変更を保存</button>
+          </div>
+        </form>
+      </dialog>
 
       <footer>
         <span class="footer-brand"><span aria-hidden="true">♫</span> songnote</span>
