@@ -20,6 +20,13 @@ const addTrackForm = document.querySelector("#add-track-form");
 const artistInfoPanel = document.querySelector("#artist-info-panel");
 const artistInfoStatus = document.querySelector("#artist-info-status");
 const artistInfoDetails = document.querySelector("#artist-info-details");
+const songStatsSection = document.querySelector("#song-stats-section");
+const songStatsList = document.querySelector("#song-stats-list");
+const songStatsStatus = document.querySelector("#song-stats-status");
+const trackClipboardStatus = document.querySelector("#track-clipboard-status");
+const trackPasteButton = document.querySelector("#paste-track-button");
+const lyricsPasteButton = document.querySelector("#paste-lyrics-button");
+const translationPasteButton = document.querySelector("#paste-translation-button");
 const artistInfoFields = [
   {
     key: "artist",
@@ -97,6 +104,73 @@ let artists = [];
 let songs = [];
 let databasePromise;
 const storageReady = initializeStorage();
+
+const iconPaths = {
+  edit: ["M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4z", "m14.5 6.5 3 3"],
+  copy: ["M8 8V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-3", "M5 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z"],
+  paste: ["M9 4h6a2 2 0 0 1 2 2v1H7V6a2 2 0 0 1 2-2z", "M7 6H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2"]
+};
+
+function createIconButton(iconName, label, className, ariaLabel = label) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.setAttribute("aria-label", ariaLabel);
+
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  icon.classList.add("action-icon");
+  iconPaths[iconName].forEach((pathData) => {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", pathData);
+    icon.append(path);
+  });
+  button.append(icon);
+  if (label) button.append(document.createTextNode(label));
+  return button;
+}
+
+async function copyTextToClipboard(text, status, successMessage) {
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = successMessage;
+  } catch (error) {
+    console.error("Could not copy text to the clipboard.", error);
+    status.textContent = "コピーできませんでした。HTTPS接続とブラウザの権限をご確認ください。";
+  }
+}
+
+async function pasteIntoField(field, status, fieldName, singleLine = false) {
+  try {
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+      throw new Error("Clipboard reading is unavailable.");
+    }
+    let text = await navigator.clipboard.readText();
+    if (singleLine) text = text.replace(/\s+/g, " ").trim();
+    if (!text) {
+      status.textContent = "クリップボードに貼り付ける内容がありません。";
+      return;
+    }
+
+    const start = field.selectionStart;
+    const end = field.selectionEnd;
+    const pastedValue = field.value.slice(0, start) + text + field.value.slice(end);
+    if (field.maxLength >= 0 && pastedValue.length > field.maxLength) {
+      status.textContent = `貼り付けると${fieldName}の文字数上限を超えます。`;
+      return;
+    }
+
+    field.setRangeText(text, start, end, "end");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.focus();
+    status.textContent = `${fieldName}に貼り付けました。`;
+  } catch (error) {
+    console.error("Could not paste text from the clipboard.", error);
+    status.textContent = "貼り付けできませんでした。HTTPS接続とブラウザの権限をご確認ください。";
+  }
+}
 
 function setNotesTab(tab, focusTab = false) {
   const showLyrics = tab === "lyrics";
@@ -396,16 +470,17 @@ function createArtistRow(artist) {
   button.setAttribute("aria-pressed", String(normalizeArtist(activeArtist) === artist.artistKey));
   button.addEventListener("click", () => void searchArtist(artist.name));
 
-  const renameButton = document.createElement("button");
-  renameButton.type = "button";
-  renameButton.className = "rename-item-button";
-  renameButton.textContent = "編集";
-  renameButton.setAttribute("aria-label", `アーティスト名を変更: ${artist.name}`);
-  renameButton.addEventListener("click", () => openRenameDialog({
+  const iconRenameButton = createIconButton(
+    "edit",
+    "",
+    "rename-item-button",
+    `アーティスト名を変更: ${artist.name}`
+  );
+  iconRenameButton.addEventListener("click", () => openRenameDialog({
     type: "artist",
     artistKey: artist.artistKey
   }));
-  row.append(button, renameButton);
+  row.append(button, iconRenameButton);
   return row;
 }
 
@@ -757,17 +832,18 @@ function renderTracks() {
     arrow.textContent = "›";
     button.append(icon, name, arrow);
     button.addEventListener("click", () => selectTrack(button, title));
-    const renameButton = document.createElement("button");
-    renameButton.type = "button";
-    renameButton.className = "rename-item-button";
-    renameButton.textContent = "編集";
-    renameButton.setAttribute("aria-label", `曲名を変更: ${title}`);
-    renameButton.addEventListener("click", () => openRenameDialog({
+    const iconRenameButton = createIconButton(
+      "edit",
+      "",
+      "rename-item-button",
+      `曲名を変更: ${title}`
+    );
+    iconRenameButton.addEventListener("click", () => openRenameDialog({
       type: "track",
       artistKey: normalizeArtist(activeArtist),
       title
     }));
-    row.append(button, renameButton);
+    row.append(button, iconRenameButton);
     trackList.append(row);
   });
 }
@@ -931,6 +1007,9 @@ async function loadArtistInfo(artist) {
   artistInfoStatus.hidden = false;
   artistInfoStatus.textContent = "アーティスト情報を読み込み中...";
   artistInfoDetails.hidden = true;
+  songStatsSection.hidden = true;
+  songStatsList.replaceChildren();
+  songStatsStatus.textContent = "";
   artistInfoFields.forEach((field) => {
     field.row.hidden = true;
     field.value.textContent = "";
@@ -945,6 +1024,23 @@ async function loadArtistInfo(artist) {
     if (!data || typeof data !== "object" || Array.isArray(data)) {
       throw new Error("アーティスト情報の形式が正しくありません。");
     }
+    const songStats = data.songStats === undefined ? [] : data.songStats;
+    if (!Array.isArray(songStats)) {
+      throw new Error("セットリスト情報の形式が正しくありません。");
+    }
+    const validSongStats = songStats.map((item) => {
+      if (
+        !item ||
+        typeof item !== "object" ||
+        typeof item.song !== "string" ||
+        !item.song.trim() ||
+        typeof item.count !== "number" ||
+        !Number.isFinite(item.count)
+      ) {
+        throw new Error("セットリスト情報の形式が正しくありません。");
+      }
+      return { song: item.song.trim(), count: item.count };
+    });
     if (requestId !== artistInfoRequestId) return;
 
     let hasInformation = false;
@@ -960,6 +1056,27 @@ async function loadArtistInfo(artist) {
       ? ""
       : "アーティスト情報が見つかりませんでした。";
     artistInfoStatus.hidden = hasInformation;
+    validSongStats.forEach((item) => {
+      const row = document.createElement("li");
+      const title = document.createElement("span");
+      title.className = "song-stats-title";
+      title.textContent = item.song;
+      const count = document.createElement("span");
+      count.className = "song-stats-count";
+      count.textContent = `${item.count} 回`;
+      const copyButton = createIconButton(
+        "copy",
+        "コピー",
+        "clipboard-button song-copy-button",
+        `曲名をコピー: ${item.song}`
+      );
+      copyButton.addEventListener("click", () => {
+        void copyTextToClipboard(item.song, songStatsStatus, `「${item.song}」をコピーしました。`);
+      });
+      row.append(title, count, copyButton);
+      songStatsList.append(row);
+    });
+    songStatsSection.hidden = validSongStats.length === 0;
   } catch (error) {
     if (requestId !== artistInfoRequestId) return;
     console.error("Artist information could not be loaded from the Worker.", error);
@@ -996,6 +1113,16 @@ artistForm.addEventListener("submit", (event) => {
 
 document.querySelectorAll(".artist-chip:not(.saved-artist-chip)").forEach((button) => {
   button.addEventListener("click", () => void searchArtist(button.dataset.artist));
+});
+
+trackPasteButton.addEventListener("click", () => {
+  void pasteIntoField(trackInput, trackClipboardStatus, "曲名", true);
+});
+lyricsPasteButton.addEventListener("click", () => {
+  void pasteIntoField(lyricsInput, notesStatus, "歌詞");
+});
+translationPasteButton.addEventListener("click", () => {
+  void pasteIntoField(translationInput, notesStatus, "和訳");
 });
 
 addTrackForm.addEventListener("submit", async (event) => {

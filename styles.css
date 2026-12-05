@@ -325,15 +325,17 @@ button {
 }
 
 .rename-item-button {
+  display: grid;
   flex: 0 0 auto;
+  width: 38px;
   min-height: 38px;
-  padding: 0 10px;
+  padding: 0;
+  place-items: center;
   border: 1px solid #e6e5de;
   border-radius: 9px;
   color: #676c64;
   background: #fff;
   cursor: pointer;
-  font-size: 11px;
 }
 
 .rename-item-button:hover {
@@ -778,6 +780,100 @@ h1 span {
   white-space: pre-wrap;
 }
 
+.song-stats-section {
+  margin-top: 18px;
+  padding-top: 15px;
+  border-top: 1px solid #eeece5;
+}
+
+.song-stats-section h3 {
+  margin: 0 0 9px;
+  color: #373a35;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.song-stats-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.song-stats-list li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #fafbf7;
+}
+
+.song-stats-title {
+  flex: 1;
+  min-width: 0;
+  color: #373a35;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.song-stats-count {
+  flex: 0 0 auto;
+  color: #85877f;
+  font-size: 10px;
+}
+
+.action-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.clipboard-button {
+  display: inline-flex;
+  min-height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid #e1e6dd;
+  border-radius: 7px;
+  color: var(--green-dark);
+  background: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.clipboard-button:hover {
+  border-color: #bed0bf;
+  background: #f5f8f3;
+}
+
+.song-copy-button {
+  min-height: 29px;
+}
+
+.clipboard-status {
+  min-height: 0;
+  margin: 5px 0 0;
+  color: #85877f;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.clipboard-status:empty {
+  display: none;
+}
+
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -959,11 +1055,23 @@ h1 span {
 }
 
 .add-track-form label {
-  display: block;
-  margin-bottom: 7px;
   color: #676c64;
   font-size: 10px;
   font-weight: 600;
+}
+
+.add-track-label-row,
+.notes-label-row {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.notes-label-row {
+  margin-bottom: 0;
 }
 
 .add-track-controls {

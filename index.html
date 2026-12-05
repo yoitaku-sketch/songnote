@@ -110,13 +110,22 @@
                 <div id="artist-info-formed-year-row"><dt>活動開始</dt><dd id="artist-info-formed-year"></dd></div>
                 <div id="artist-info-description-row" class="artist-info-description-row"><dt>プロフィール</dt><dd id="artist-info-description"></dd></div>
               </dl>
+              <section id="song-stats-section" class="song-stats-section" aria-labelledby="song-stats-title" hidden>
+                <h3 id="song-stats-title">セットリスト</h3>
+                <ol id="song-stats-list" class="song-stats-list"></ol>
+                <p id="song-stats-status" class="clipboard-status" role="status" aria-live="polite"></p>
+              </section>
             </section>
             <form id="add-track-form" class="add-track-form" hidden>
-              <label for="track-input">曲をリストに追加</label>
+              <div class="add-track-label-row">
+                <label for="track-input">曲をリストに追加</label>
+                <button id="paste-track-button" class="clipboard-button" type="button">貼り付け</button>
+              </div>
               <div class="add-track-controls">
                 <input id="track-input" name="track" type="text" placeholder="曲名を入力" maxlength="120" required>
                 <button type="submit" aria-label="曲を追加">＋ 追加</button>
               </div>
+              <p id="track-clipboard-status" class="clipboard-status" role="status" aria-live="polite"></p>
               <p id="storage-status" role="status" aria-live="polite">データを読み込み中...</p>
             </form>
             <p class="demo-note">曲名のサンプルはデモ用です。歌詞・和訳はご自身で入力してください。</p>
@@ -148,7 +157,10 @@
                 <span>この端末に保存</span>
               </div>
               <section id="lyrics-panel" class="notes-panel" role="tabpanel" aria-labelledby="lyrics-tab" tabindex="0">
-                <label class="notes-field-label" for="lyrics-input">歌詞・学習メモ</label>
+                <div class="notes-label-row">
+                  <label class="notes-field-label" for="lyrics-input">歌詞・学習メモ</label>
+                  <button id="paste-lyrics-button" class="clipboard-button" type="button">貼り付け</button>
+                </div>
                 <textarea id="lyrics-input" name="lyrics" rows="12" maxlength="20000" placeholder="歌詞や気になったフレーズを入力"></textarea>
                 <div class="dictionary-controls">
                   <p>歌詞欄で単語・熟語・最大6行を選択（オンライン接続が必要）</p>
@@ -157,7 +169,10 @@
                 </div>
               </section>
               <section id="translation-panel" class="notes-panel" role="tabpanel" aria-labelledby="translation-tab" tabindex="0" hidden>
-                <label class="notes-field-label" for="translation-input">自分の言葉で和訳を入力</label>
+                <div class="notes-label-row">
+                  <label class="notes-field-label" for="translation-input">自分の言葉で和訳を入力</label>
+                  <button id="paste-translation-button" class="clipboard-button" type="button">貼り付け</button>
+                </div>
                 <textarea id="translation-input" name="translation" rows="12" maxlength="20000" placeholder="歌詞の意味や気づきを自分の言葉で書き留めましょう"></textarea>
               </section>
               <section id="dictionary-results" class="dictionary-results" aria-live="polite" hidden>
