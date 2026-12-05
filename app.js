@@ -950,7 +950,7 @@ async function loadArtistInfo(artist) {
     let hasInformation = false;
     artistInfoFields.forEach((field) => {
       let value = getArtistInfoText(data[field.key]);
-      if (field.key === "description") value = value.slice(0, 500);
+      if (field.key === "description") //value = value.slice(0, 500);
       field.value.textContent = value;
       field.row.hidden = !value;
       if (value) hasInformation = true;
