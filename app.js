@@ -1208,6 +1208,32 @@ function normalizeArtistSearchResult(artist) {
   };
 }
 
+async function fetchArtistSearchResults(search) {
+  const url = new URL(artistApiEndpoint);
+  url.searchParams.set("search", search);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`MusicBrainz検索に失敗しました（HTTP ${response.status}）。`);
+  const data = await response.json();
+  if (!data || typeof data !== "object" || !Array.isArray(data.artists)) {
+    throw new Error("MusicBrainz検索結果の形式が正しくありません。");
+  }
+  const results = data.artists.map(normalizeArtistSearchResult).filter(Boolean);
+  if (results.length) return results;
+
+  const musicBrainzUrl = new URL(musicBrainzArtistEndpoint);
+  musicBrainzUrl.searchParams.set("query", search);
+  musicBrainzUrl.searchParams.set("fmt", "json");
+  const musicBrainzResponse = await fetch(musicBrainzUrl);
+  if (!musicBrainzResponse.ok) {
+    throw new Error(`MusicBrainz検索に失敗しました（HTTP ${musicBrainzResponse.status}）。`);
+  }
+  const musicBrainzData = await musicBrainzResponse.json();
+  if (!musicBrainzData || !Array.isArray(musicBrainzData.artists)) {
+    throw new Error("MusicBrainz検索結果の形式が正しくありません。");
+  }
+  return musicBrainzData.artists.map(normalizeArtistSearchResult).filter(Boolean);
+}
+
 async function searchArtists(query) {
   const requestId = ++artistSearchRequestId;
   const search = query.trim();
@@ -1220,30 +1246,7 @@ async function searchArtists(query) {
   artistSearchResults.replaceChildren();
   artistSearchStatus.textContent = "MusicBrainzを検索中...";
   try {
-    const url = new URL(artistApiEndpoint);
-    url.searchParams.set("search", search);
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`MusicBrainz検索に失敗しました（HTTP ${response.status}）。`);
-    const data = await response.json();
-    if (!data || typeof data !== "object" || !Array.isArray(data.artists)) {
-      throw new Error("MusicBrainz検索結果の形式が正しくありません。");
-    }
-    let results = data.artists.map(normalizeArtistSearchResult).filter(Boolean);
-    if (!results.length) {
-      artistSearchStatus.textContent = "MusicBrainzから候補を取得中...";
-      const musicBrainzUrl = new URL(musicBrainzArtistEndpoint);
-      musicBrainzUrl.searchParams.set("query", search);
-      musicBrainzUrl.searchParams.set("fmt", "json");
-      const musicBrainzResponse = await fetch(musicBrainzUrl);
-      if (!musicBrainzResponse.ok) {
-        throw new Error(`MusicBrainz検索に失敗しました（HTTP ${musicBrainzResponse.status}）。`);
-      }
-      const musicBrainzData = await musicBrainzResponse.json();
-      if (!musicBrainzData || !Array.isArray(musicBrainzData.artists)) {
-        throw new Error("MusicBrainz検索結果の形式が正しくありません。");
-      }
-      results = musicBrainzData.artists.map(normalizeArtistSearchResult).filter(Boolean);
-    }
+    const results = await fetchArtistSearchResults(search);
     if (requestId !== artistSearchRequestId) return;
     renderArtistSearchResults(results);
     artistSearchStatus.textContent = results.length
@@ -1307,13 +1310,35 @@ async function addArtistToCollection(artist) {
 async function selectArtist(record) {
   if (!(await storageReady)) return;
   if (!record.mbid) {
-    setlistRequestId += 1;
+    const requestId = ++setlistRequestId;
+    renderTracksForSelection(record);
     artistInfoPanel.hidden = false;
     artistInfoStatus.hidden = false;
-    artistInfoStatus.textContent = "このアーティストにはMBIDがありません。検索結果から登録し直してください。";
     songStatsList.replaceChildren();
     songStatsSection.hidden = true;
-    renderTracksForSelection(record);
+    artistInfoStatus.textContent = "このアーティストのIDを検索中...";
+    try {
+      const results = await fetchArtistSearchResults(record.name);
+      const exactMatches = results.filter((artist) => (
+        normalizeArtist(artist.name) === record.artistKey
+      ));
+      if (exactMatches.length !== 1) {
+        throw new Error(exactMatches.length
+          ? "同じ名前の候補が複数あります。検索結果から正しいアーティストを登録してください。"
+          : "一致するアーティストが見つかりません。検索結果から登録してください。");
+      }
+      const updatedArtist = { ...record, mbid: exactMatches[0].mbid };
+      await saveRecords([updatedArtist], []);
+      artists = artists.map((artist) => (
+        artist.artistKey === record.artistKey ? updatedArtist : artist
+      ));
+      renderArtists();
+      if (requestId === setlistRequestId) void loadSetlist(updatedArtist.mbid);
+    } catch (error) {
+      if (requestId !== setlistRequestId) return;
+      console.error("The MusicBrainz ID for the saved artist could not be resolved.", error);
+      artistInfoStatus.textContent = error.message || "アーティストのMBIDを取得できませんでした。";
+    }
     return;
   }
   renderTracksForSelection(record);
