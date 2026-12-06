@@ -104,6 +104,8 @@ let lookupRequestId = 0;
 let translationCallbackSequence = 0;
 let artistInfoRequestId = 0;
 let renameTarget = null;
+let pendingServiceWorkerReload = false;
+let refreshingForServiceWorkerUpdate = false;
 let artists = [];
 let songs = [];
 let databasePromise;
@@ -1301,6 +1303,7 @@ songNotesForm.addEventListener("submit", async (event) => {
     notesStatus.textContent = "歌詞と和訳をこの端末に保存しました。";
     storageStatus.textContent = "アーティスト・曲・歌詞はこの端末に保存されます。";
     renderArtists();
+    if (pendingServiceWorkerReload) window.location.reload();
   } catch (error) {
     console.error("Lyrics and translation could not be saved.", error);
     notesStatus.textContent = "保存できませんでした。ブラウザの空き容量や設定をご確認ください。";
@@ -1309,15 +1312,48 @@ songNotesForm.addEventListener("submit", async (event) => {
   }
 });
 
+function hasUnsavedNoteChanges() {
+  const activeElement = document.activeElement;
+  if (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement) return true;
+  if (!selectedSong) return false;
+  const savedSong = findSong(selectedSong.artist, selectedSong.title);
+  const savedLyrics = savedSong && typeof savedSong.lyrics === "string" ? savedSong.lyrics : "";
+  const savedTranslation = savedSong && typeof savedSong.translation === "string" ? savedSong.translation : "";
+  return lyricsInput.value !== savedLyrics || translationInput.value !== savedTranslation;
+}
+
 if ("serviceWorker" in navigator) {
   if (!window.isSecureContext) {
     offlineLabel.classList.add("is-error");
     offlineStatusText.textContent = "PCなしで使うにはHTTPSが必要です";
   } else {
+    const hadServiceWorkerController = Boolean(navigator.serviceWorker.controller);
+    if (hadServiceWorkerController) {
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (refreshingForServiceWorkerUpdate) return;
+        if (hasUnsavedNoteChanges()) {
+          pendingServiceWorkerReload = true;
+          offlineStatusText.textContent = "歌詞・和訳を保存するとアプリが更新されます";
+          return;
+        }
+        refreshingForServiceWorkerUpdate = true;
+        window.location.reload();
+      });
+    }
+
     offlineStatusText.textContent = "端末内保存を準備中...";
     window.addEventListener("load", async () => {
       try {
-        await navigator.serviceWorker.register("./sw.js");
+        const registration = await navigator.serviceWorker.register("./sw.js", {
+          updateViaCache: "none"
+        });
+        if (navigator.onLine) {
+          try {
+            await registration.update();
+          } catch (error) {
+            console.warn("A service worker update check failed.", error);
+          }
+        }
         await navigator.serviceWorker.ready;
         offlineStatusText.textContent = "端末保存OK（PC接続不要）";
       } catch (error) {
