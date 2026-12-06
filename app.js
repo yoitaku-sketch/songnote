@@ -97,7 +97,8 @@ const iconPaths = {
   translate: ["M4 5h12", "M10 3v2", "M7 5c0 5-2 8-5 10", "M5 9c2 2 4 3 6 4", "m14 20 4-10 4 10", "M15.5 17h5"],
   append: ["M12 4v16", "m6 14 6 6 6-6"],
   cancel: ["m6 6 12 12", "M18 6 6 18"],
-  confirm: ["m5 12 4 4L19 6"]
+  confirm: ["m5 12 4 4L19 6"],
+  trash: ["M3 6h18", "M8 6V4h8v2", "M5 6l1 14h12l1-14", "M10 10v6", "M14 10v6"]
 };
 
 function setButtonIcon(button, iconName, ariaLabel) {
@@ -374,13 +375,24 @@ function makeSong(artist, title, lyrics, translation) {
   };
 }
 
-function saveRecords(artistRecords, songRecords, deletedArtistKeys = [], deletedSongIds = []) {
+function saveRecords(
+  artistRecords,
+  songRecords,
+  deletedArtistKeys = [],
+  deletedSongIds = [],
+  deletedLegacyTrackKeys = []
+) {
   return openDatabase().then((database) => new Promise((resolve, reject) => {
-    const transaction = database.transaction([artistStoreName, songStoreName], "readwrite");
+    const transaction = database.transaction(
+      [artistStoreName, songStoreName, legacyTrackStoreName],
+      "readwrite"
+    );
     const artistStore = transaction.objectStore(artistStoreName);
     const songStore = transaction.objectStore(songStoreName);
+    const legacyTrackStore = transaction.objectStore(legacyTrackStoreName);
     deletedArtistKeys.forEach((key) => artistStore.delete(key));
     deletedSongIds.forEach((id) => songStore.delete(id));
+    deletedLegacyTrackKeys.forEach((key) => legacyTrackStore.delete(key));
     artistRecords.forEach((artist) => artistStore.put(artist));
     songRecords.forEach((song) => songStore.put(song));
     transaction.oncomplete = resolve;
@@ -547,13 +559,51 @@ function createArtistRow(artist) {
     type: "artist",
     artistKey: artist.artistKey
   }));
-  row.append(button, favoriteButton, iconRenameButton);
+  const deleteButton = createIconButton(
+    "trash",
+    "rename-item-button delete-item-button",
+    `アーティストを削除: ${artist.name}`
+  );
+  deleteButton.addEventListener("click", () => void deleteArtist(artist, deleteButton));
+  row.append(button, favoriteButton, iconRenameButton, deleteButton);
   return row;
 }
 
 function setArtistActionStatus(message) {
   artistListStatus.textContent = message;
   homeArtistStatus.textContent = message;
+}
+
+async function deleteArtist(artist, button) {
+  const songIds = songs
+    .filter((song) => song.artistKey === artist.artistKey)
+    .map((song) => song.id);
+  const confirmation = window.confirm(
+    `${artist.name}と関連する${songIds.length}曲・歌詞・和訳を削除します。この操作は元に戻せません。よろしいですか？`
+  );
+  if (!confirmation) return;
+  if (!(await storageReady)) {
+    setArtistActionStatus("保存機能を利用できません。ブラウザの設定をご確認ください。");
+    return;
+  }
+
+  button.disabled = true;
+  try {
+    await saveRecords([], [], [artist.artistKey], songIds, [artist.artistKey]);
+    artists = artists.filter((item) => item.artistKey !== artist.artistKey);
+    songs = songs.filter((song) => song.artistKey !== artist.artistKey);
+    if (normalizeArtist(activeArtist) === artist.artistKey) {
+      activeArtist = "";
+      selectedSong = null;
+      selectedButton = null;
+    }
+    renderArtists();
+    setArtistActionStatus(`${artist.name}と関連するデータを削除しました。`);
+  } catch (error) {
+    console.error("The artist and its songs could not be deleted from IndexedDB.", error);
+    setArtistActionStatus("アーティストと関連データを削除できませんでした。");
+    button.disabled = false;
+  }
 }
 
 async function toggleFavorite(artist, button) {

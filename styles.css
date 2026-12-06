@@ -344,6 +344,12 @@ button {
   background: #f7faf5;
 }
 
+.delete-item-button:hover {
+  border-color: #e2bcb7;
+  color: #a64b42;
+  background: #fff7f5;
+}
+
 .favorite-toggle {
   display: grid;
   flex: 0 0 auto;
