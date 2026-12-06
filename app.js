@@ -12,6 +12,8 @@ const songStoreName = "songs";
 const legacyTrackStoreName = "customTracks";
 const artistForm = document.querySelector("#artist-form");
 const artistInput = document.querySelector("#artist-input");
+const artistSearchResults = document.querySelector("#artist-search-results");
+const artistSearchStatus = document.querySelector("#artist-search-status");
 const artistList = document.querySelector("#artist-list");
 const homeArtistList = document.querySelector("#home-artist-list");
 const artistListStatus = document.querySelector("#artist-list-status");
@@ -21,7 +23,6 @@ const trackList = document.querySelector("#track-list");
 const addTrackForm = document.querySelector("#add-track-form");
 const artistInfoPanel = document.querySelector("#artist-info-panel");
 const artistInfoStatus = document.querySelector("#artist-info-status");
-const artistInfoDetails = document.querySelector("#artist-info-details");
 const songStatsSection = document.querySelector("#song-stats-section");
 const songStatsList = document.querySelector("#song-stats-list");
 const songStatsStatus = document.querySelector("#song-stats-status");
@@ -29,33 +30,6 @@ const trackClipboardStatus = document.querySelector("#track-clipboard-status");
 const trackPasteButton = document.querySelector("#paste-track-button");
 const lyricsPasteButton = document.querySelector("#paste-lyrics-button");
 const translationPasteButton = document.querySelector("#paste-translation-button");
-const artistInfoFields = [
-  {
-    key: "artist",
-    row: document.querySelector("#artist-info-artist-row"),
-    value: document.querySelector("#artist-info-artist")
-  },
-  {
-    key: "genre",
-    row: document.querySelector("#artist-info-genre-row"),
-    value: document.querySelector("#artist-info-genre")
-  },
-  {
-    key: "country",
-    row: document.querySelector("#artist-info-country-row"),
-    value: document.querySelector("#artist-info-country")
-  },
-  {
-    key: "formedYear",
-    row: document.querySelector("#artist-info-formed-year-row"),
-    value: document.querySelector("#artist-info-formed-year")
-  },
-  {
-    key: "description",
-    row: document.querySelector("#artist-info-description-row"),
-    value: document.querySelector("#artist-info-description")
-  }
-];
 const songNotesForm = document.querySelector("#song-notes-form");
 const lyricsInput = document.querySelector("#lyrics-input");
 const translationInput = document.querySelector("#translation-input");
@@ -93,7 +67,8 @@ const renameStatus = document.querySelector("#rename-status");
 const cancelRenameButton = document.querySelector("#cancel-rename-button");
 const translationEndpointStorageKey = "songnote.translationEndpoint.v1";
 const translationCallbackPrefix = "songnoteTranslationCallback_";
-const artistInfoEndpoint = "https://dawn-breeze-4d17.takuya-yoitsu.workers.dev/";
+const artistApiEndpoint = "https://dawn-breeze-4d17.takuya-yoitsu.workers.dev/";
+const musicBrainzArtistEndpoint = "https://musicbrainz.org/ws/2/artist/";
 let activeArtist = "";
 let selectedSong = null;
 let selectedButton = null;
@@ -102,7 +77,8 @@ let savingNotes = false;
 let savingRename = false;
 let lookupRequestId = 0;
 let translationCallbackSequence = 0;
-let artistInfoRequestId = 0;
+let artistSearchRequestId = 0;
+let setlistRequestId = 0;
 let renameTarget = null;
 let pendingServiceWorkerReload = false;
 let refreshingForServiceWorkerUpdate = false;
@@ -551,7 +527,7 @@ function createArtistRow(artist) {
   arrow.textContent = "›";
   button.append(cover, name, arrow);
   button.setAttribute("aria-pressed", String(normalizeArtist(activeArtist) === artist.artistKey));
-  button.addEventListener("click", () => void searchArtist(artist.name));
+  button.addEventListener("click", () => void selectArtist(artist));
 
   const favoriteButton = createIconButton(
     "star",
@@ -1118,34 +1094,23 @@ renameDialog.addEventListener("close", () => {
   renameStatus.textContent = "";
 });
 
-function getArtistInfoText(value) {
-  if (typeof value === "string") return value.trim();
-  if (typeof value === "number" && Number.isFinite(value)) return String(value);
-  return "";
-}
-
-async function loadArtistInfo(artist) {
-  const requestId = ++artistInfoRequestId;
+async function loadSetlist(mbid) {
+  const requestId = ++setlistRequestId;
   artistInfoPanel.hidden = false;
   artistInfoStatus.hidden = false;
-  artistInfoStatus.textContent = "アーティスト情報を読み込み中...";
-  artistInfoDetails.hidden = true;
+  artistInfoStatus.textContent = "セットリストを読み込み中...";
   songStatsSection.hidden = true;
   songStatsList.replaceChildren();
   songStatsStatus.textContent = "";
-  artistInfoFields.forEach((field) => {
-    field.row.hidden = true;
-    field.value.textContent = "";
-  });
 
-  const url = new URL(artistInfoEndpoint);
-  url.searchParams.set("artist", artist);
+  const url = new URL(artistApiEndpoint);
+  url.searchParams.set("mbid", mbid);
   try {
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`アーティスト情報の取得に失敗しました（HTTP ${response.status}）。`);
+    if (!response.ok) throw new Error(`セットリストの取得に失敗しました（HTTP ${response.status}）。`);
     const data = await response.json();
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-      throw new Error("アーティスト情報の形式が正しくありません。");
+      throw new Error("セットリストの形式が正しくありません。");
     }
     const songStats = data.songStats === undefined ? [] : data.songStats;
     if (!Array.isArray(songStats)) {
@@ -1164,21 +1129,8 @@ async function loadArtistInfo(artist) {
       }
       return { song: item.song.trim(), count: item.count };
     });
-    if (requestId !== artistInfoRequestId) return;
+    if (requestId !== setlistRequestId) return;
 
-    let hasInformation = false;
-    artistInfoFields.forEach((field) => {
-      let value = getArtistInfoText(data[field.key]);
-      if (field.key === "description") //value = value.slice(0, 500);
-      field.value.textContent = value;
-      field.row.hidden = !value;
-      if (value) hasInformation = true;
-    });
-    artistInfoDetails.hidden = !hasInformation;
-    artistInfoStatus.textContent = hasInformation
-      ? ""
-      : "アーティスト情報が見つかりませんでした。";
-    artistInfoStatus.hidden = hasInformation;
     validSongStats.forEach((item) => {
       const row = document.createElement("li");
       const title = document.createElement("span");
@@ -1199,42 +1151,193 @@ async function loadArtistInfo(artist) {
       songStatsList.append(row);
     });
     songStatsSection.hidden = validSongStats.length === 0;
+    artistInfoStatus.textContent = validSongStats.length
+      ? ""
+      : "セットリストが見つかりませんでした。";
+    artistInfoStatus.hidden = validSongStats.length > 0;
   } catch (error) {
-    if (requestId !== artistInfoRequestId) return;
-    console.error("Artist information could not be loaded from the Worker.", error);
-    artistInfoStatus.textContent = "アーティスト情報を取得できませんでした。WorkerのCORS設定と通信状態をご確認ください。";
+    if (requestId !== setlistRequestId) return;
+    console.error("The setlist could not be loaded from the API.", error);
+    artistInfoStatus.textContent = "セットリストを取得できませんでした。通信状態をご確認ください。";
   }
 }
 
-async function searchArtist(artist) {
-  if (!(await storageReady)) return;
-  const name = artist.trim();
-  if (!name) {
+function renderArtistSearchResults(results) {
+  artistSearchResults.replaceChildren();
+  results.forEach((artist) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "artist-search-result";
+    const name = document.createElement("span");
+    name.className = "artist-search-result-name";
+    name.textContent = artist.name;
+    const details = [artist.genre, artist.country, artist.formedYear, artist.disambiguation, artist.type]
+      .filter((value) => typeof value === "string" && value.trim())
+      .join(" · ");
+    const detail = document.createElement("span");
+    detail.className = "artist-search-result-details";
+    detail.textContent = details;
+    button.append(name, detail);
+    button.addEventListener("click", () => void addArtistToCollection(artist));
+    artistSearchResults.append(button);
+  });
+}
+
+function normalizeArtistSearchResult(artist) {
+  if (!artist || typeof artist !== "object") return null;
+  const mbid = typeof artist.mbid === "string" ? artist.mbid : artist.id;
+  if (
+    typeof artist.name !== "string" ||
+    !artist.name.trim() ||
+    typeof mbid !== "string" ||
+    !mbid.trim()
+  ) {
+    return null;
+  }
+  const lifeSpan = artist["life-span"];
+  return {
+    name: artist.name.trim(),
+    mbid: mbid.trim(),
+    genre: typeof artist.genre === "string" ? artist.genre.trim() : "",
+    country: typeof artist.country === "string" ? artist.country.trim() : "",
+    formedYear: typeof artist.formedYear === "string"
+      ? artist.formedYear.trim()
+      : lifeSpan && typeof lifeSpan.begin === "string" ? lifeSpan.begin.trim() : "",
+    disambiguation: typeof artist.disambiguation === "string" ? artist.disambiguation.trim() : "",
+    type: typeof artist.type === "string" ? artist.type.trim() : ""
+  };
+}
+
+async function searchArtists(query) {
+  const requestId = ++artistSearchRequestId;
+  const search = query.trim();
+  if (search.length < 2) {
+    artistSearchResults.replaceChildren();
+    artistSearchStatus.textContent = "2文字以上入力してください。";
     artistInput.focus();
     return;
   }
-  const record = ensureArtist(name);
+  artistSearchResults.replaceChildren();
+  artistSearchStatus.textContent = "MusicBrainzを検索中...";
+  try {
+    const url = new URL(artistApiEndpoint);
+    url.searchParams.set("search", search);
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`MusicBrainz検索に失敗しました（HTTP ${response.status}）。`);
+    const data = await response.json();
+    if (!data || typeof data !== "object" || !Array.isArray(data.artists)) {
+      throw new Error("MusicBrainz検索結果の形式が正しくありません。");
+    }
+    let results = data.artists.map(normalizeArtistSearchResult).filter(Boolean);
+    if (!results.length) {
+      artistSearchStatus.textContent = "MusicBrainzから候補を取得中...";
+      const musicBrainzUrl = new URL(musicBrainzArtistEndpoint);
+      musicBrainzUrl.searchParams.set("query", search);
+      musicBrainzUrl.searchParams.set("fmt", "json");
+      const musicBrainzResponse = await fetch(musicBrainzUrl);
+      if (!musicBrainzResponse.ok) {
+        throw new Error(`MusicBrainz検索に失敗しました（HTTP ${musicBrainzResponse.status}）。`);
+      }
+      const musicBrainzData = await musicBrainzResponse.json();
+      if (!musicBrainzData || !Array.isArray(musicBrainzData.artists)) {
+        throw new Error("MusicBrainz検索結果の形式が正しくありません。");
+      }
+      results = musicBrainzData.artists.map(normalizeArtistSearchResult).filter(Boolean);
+    }
+    if (requestId !== artistSearchRequestId) return;
+    renderArtistSearchResults(results);
+    artistSearchStatus.textContent = results.length
+      ? "アーティストを選択して登録してください。"
+      : "アーティストが見つかりませんでした。";
+  } catch (error) {
+    if (requestId !== artistSearchRequestId) return;
+    console.error("MusicBrainz artist search failed.", error);
+    artistSearchStatus.textContent = "アーティストを検索できませんでした。通信状態をご確認ください。";
+  }
+}
+
+async function addArtistToCollection(artist) {
+  if (!(await storageReady)) return;
+  const existing = artists.find((item) => item.mbid === artist.mbid);
+  if (existing) {
+    artistSearchStatus.textContent = `${existing.name}はすでに登録されています。`;
+    return;
+  }
+  const name = artist.name.trim();
+  const existingName = artists.find((item) => item.artistKey === normalizeArtist(name));
+  if (existingName) {
+    if (existingName.mbid) {
+      artistSearchStatus.textContent = `「${name}」は同じ名前ですでに登録されています。`;
+      return;
+    }
+    const updatedArtist = { ...existingName, name, mbid: artist.mbid };
+    try {
+      await saveRecords([updatedArtist], []);
+      artists = artists.map((item) => (
+        item.artistKey === existingName.artistKey ? updatedArtist : item
+      ));
+      renderArtists();
+      artistSearchStatus.textContent = `${name}にMusicBrainz IDを追加しました。`;
+    } catch (error) {
+      console.error("The artist MusicBrainz ID could not be saved to IndexedDB.", error);
+      artistSearchStatus.textContent = "アーティスト情報を保存できませんでした。空き容量をご確認ください。";
+    }
+    return;
+  }
+  const record = {
+    artistKey: normalizeArtist(name),
+    name,
+    mbid: artist.mbid
+  };
+  if (artists.some((item) => item.artistKey === record.artistKey)) {
+    artistSearchStatus.textContent = `「${record.name}」は同じ名前ですでに登録されています。`;
+    return;
+  }
   try {
     await saveRecords([record], []);
-    activeArtist = record.name;
-    artistInput.value = record.name;
+    artists.push(record);
     renderArtists();
-    renderTracks();
-    showView("songs-view");
-    void loadArtistInfo(record.name);
+    artistSearchStatus.textContent = `${record.name}を登録済みアーティストに追加しました。`;
   } catch (error) {
-    console.error("The artist could not be saved to IndexedDB.", error);
-    storageStatus.textContent = "アーティストを保存できませんでした。空き容量をご確認ください。";
+    console.error("The selected artist could not be saved to IndexedDB.", error);
+    artistSearchStatus.textContent = "アーティストを保存できませんでした。空き容量をご確認ください。";
   }
+}
+
+async function selectArtist(record) {
+  if (!(await storageReady)) return;
+  if (!record.mbid) {
+    setlistRequestId += 1;
+    artistInfoPanel.hidden = false;
+    artistInfoStatus.hidden = false;
+    artistInfoStatus.textContent = "このアーティストにはMBIDがありません。検索結果から登録し直してください。";
+    songStatsList.replaceChildren();
+    songStatsSection.hidden = true;
+    renderTracksForSelection(record);
+    return;
+  }
+  renderTracksForSelection(record);
+  void loadSetlist(record.mbid);
+}
+
+function renderTracksForSelection(record) {
+  activeArtist = record.name;
+  artistInput.value = record.name;
+  renderArtists();
+  renderTracks();
+  showView("songs-view");
 }
 
 artistForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  void searchArtist(artistInput.value);
+  void searchArtists(artistInput.value);
 });
 
 document.querySelectorAll(".artist-chip:not(.saved-artist-chip)").forEach((button) => {
-  button.addEventListener("click", () => void searchArtist(button.dataset.artist));
+  button.addEventListener("click", () => {
+    artistInput.value = button.dataset.artist;
+    void searchArtists(button.dataset.artist);
+  });
 });
 
 trackPasteButton.addEventListener("click", () => {

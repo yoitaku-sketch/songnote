@@ -67,7 +67,7 @@
             <form id="artist-form" class="artist-form">
               <label class="sr-only" for="artist-input">アーティスト名</label>
               <span class="search-icon" aria-hidden="true"></span>
-              <input id="artist-input" name="artist" type="search" placeholder="アーティスト名を検索・追加" autocomplete="off" required>
+              <input id="artist-input" name="artist" type="search" placeholder="2文字以上でアーティストを検索" autocomplete="off" minlength="2" maxlength="120" required>
               <button type="submit" aria-label="アーティストを追加"></button>
             </form>
             <div class="quick-picks">
@@ -76,6 +76,8 @@
               <button type="button" class="artist-chip" data-artist="Billy Joel">Billy Joel</button>
               <button type="button" class="artist-chip" data-artist="Heart">Heart</button>
             </div>
+            <div id="artist-search-results" class="artist-search-results" aria-label="アーティスト検索結果"></div>
+            <p id="artist-search-status" class="artist-action-status" role="status" aria-live="polite"></p>
             <div class="shelf-heading artist-shelf-heading">
               <div><span class="list-label">YOUR COLLECTION</span><h2>登録済みアーティスト</h2></div>
             </div>
@@ -103,17 +105,10 @@
               </div>
             </div>
             <section id="artist-info-panel" class="artist-info-panel" aria-labelledby="artist-info-title" hidden>
-              <h2 id="artist-info-title">アーティスト情報</h2>
+              <h2 id="artist-info-title">setlist.fm セットリスト</h2>
               <p id="artist-info-status" role="status" aria-live="polite"></p>
-              <dl id="artist-info-details" class="artist-info-details" hidden>
-                <div id="artist-info-artist-row"><dt>アーティスト</dt><dd id="artist-info-artist"></dd></div>
-                <div id="artist-info-genre-row"><dt>ジャンル</dt><dd id="artist-info-genre"></dd></div>
-                <div id="artist-info-country-row"><dt>出身国</dt><dd id="artist-info-country"></dd></div>
-                <div id="artist-info-formed-year-row"><dt>活動開始</dt><dd id="artist-info-formed-year"></dd></div>
-                <div id="artist-info-description-row" class="artist-info-description-row"><dt>プロフィール</dt><dd id="artist-info-description"></dd></div>
-              </dl>
               <section id="song-stats-section" class="song-stats-section" aria-labelledby="song-stats-title" hidden>
-                <h3 id="song-stats-title">セットリスト</h3>
+                <h3 id="song-stats-title">よく演奏される曲</h3>
                 <ol id="song-stats-list" class="song-stats-list"></ol>
                 <p id="song-stats-status" class="clipboard-status" role="status" aria-live="polite"></p>
               </section>
