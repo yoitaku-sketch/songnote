@@ -68,7 +68,6 @@ const cancelRenameButton = document.querySelector("#cancel-rename-button");
 const translationEndpointStorageKey = "songnote.translationEndpoint.v1";
 const translationCallbackPrefix = "songnoteTranslationCallback_";
 const artistApiEndpoint = "https://dawn-breeze-4d17.takuya-yoitsu.workers.dev/";
-const musicBrainzArtistEndpoint = "https://musicbrainz.org/ws/2/artist/";
 let activeArtist = "";
 let selectedSong = null;
 let selectedButton = null;
@@ -1185,26 +1184,17 @@ function renderArtistSearchResults(results) {
 
 function normalizeArtistSearchResult(artist) {
   if (!artist || typeof artist !== "object") return null;
-  const mbid = typeof artist.mbid === "string" ? artist.mbid : artist.id;
   if (
     typeof artist.name !== "string" ||
     !artist.name.trim() ||
-    typeof mbid !== "string" ||
-    !mbid.trim()
+    typeof artist.mbid !== "string" ||
+    !artist.mbid.trim()
   ) {
     return null;
   }
-  const lifeSpan = artist["life-span"];
   return {
     name: artist.name.trim(),
-    mbid: mbid.trim(),
-    genre: typeof artist.genre === "string" ? artist.genre.trim() : "",
-    country: typeof artist.country === "string" ? artist.country.trim() : "",
-    formedYear: typeof artist.formedYear === "string"
-      ? artist.formedYear.trim()
-      : lifeSpan && typeof lifeSpan.begin === "string" ? lifeSpan.begin.trim() : "",
-    disambiguation: typeof artist.disambiguation === "string" ? artist.disambiguation.trim() : "",
-    type: typeof artist.type === "string" ? artist.type.trim() : ""
+    mbid: artist.mbid.trim()
   };
 }
 
@@ -1212,26 +1202,12 @@ async function fetchArtistSearchResults(search) {
   const url = new URL(artistApiEndpoint);
   url.searchParams.set("search", search);
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`MusicBrainz検索に失敗しました（HTTP ${response.status}）。`);
+  if (!response.ok) throw new Error(`setlist.fm検索に失敗しました（HTTP ${response.status}）。`);
   const data = await response.json();
   if (!data || typeof data !== "object" || !Array.isArray(data.artists)) {
-    throw new Error("MusicBrainz検索結果の形式が正しくありません。");
+    throw new Error("setlist.fm検索結果の形式が正しくありません。");
   }
-  const results = data.artists.map(normalizeArtistSearchResult).filter(Boolean);
-  if (results.length) return results;
-
-  const musicBrainzUrl = new URL(musicBrainzArtistEndpoint);
-  musicBrainzUrl.searchParams.set("query", search);
-  musicBrainzUrl.searchParams.set("fmt", "json");
-  const musicBrainzResponse = await fetch(musicBrainzUrl);
-  if (!musicBrainzResponse.ok) {
-    throw new Error(`MusicBrainz検索に失敗しました（HTTP ${musicBrainzResponse.status}）。`);
-  }
-  const musicBrainzData = await musicBrainzResponse.json();
-  if (!musicBrainzData || !Array.isArray(musicBrainzData.artists)) {
-    throw new Error("MusicBrainz検索結果の形式が正しくありません。");
-  }
-  return musicBrainzData.artists.map(normalizeArtistSearchResult).filter(Boolean);
+  return data.artists.map(normalizeArtistSearchResult).filter(Boolean);
 }
 
 async function searchArtists(query) {
@@ -1244,7 +1220,7 @@ async function searchArtists(query) {
     return;
   }
   artistSearchResults.replaceChildren();
-  artistSearchStatus.textContent = "MusicBrainzを検索中...";
+  artistSearchStatus.textContent = "setlist.fmを検索中...";
   try {
     const results = await fetchArtistSearchResults(search);
     if (requestId !== artistSearchRequestId) return;
@@ -1254,7 +1230,7 @@ async function searchArtists(query) {
       : "アーティストが見つかりませんでした。";
   } catch (error) {
     if (requestId !== artistSearchRequestId) return;
-    console.error("MusicBrainz artist search failed.", error);
+    console.error("setlist.fm artist search failed.", error);
     artistSearchStatus.textContent = "アーティストを検索できませんでした。通信状態をご確認ください。";
   }
 }
@@ -1280,9 +1256,9 @@ async function addArtistToCollection(artist) {
         item.artistKey === existingName.artistKey ? updatedArtist : item
       ));
       renderArtists();
-      artistSearchStatus.textContent = `${name}にMusicBrainz IDを追加しました。`;
+      artistSearchStatus.textContent = `${name}のMBIDを登録しました。`;
     } catch (error) {
-      console.error("The artist MusicBrainz ID could not be saved to IndexedDB.", error);
+      console.error("The artist MBID could not be saved to IndexedDB.", error);
       artistSearchStatus.textContent = "アーティスト情報を保存できませんでした。空き容量をご確認ください。";
     }
     return;
@@ -1336,7 +1312,7 @@ async function selectArtist(record) {
       if (requestId === setlistRequestId) void loadSetlist(updatedArtist.mbid);
     } catch (error) {
       if (requestId !== setlistRequestId) return;
-      console.error("The MusicBrainz ID for the saved artist could not be resolved.", error);
+      console.error("The setlist.fm MBID for the saved artist could not be resolved.", error);
       artistInfoStatus.textContent = error.message || "アーティストのMBIDを取得できませんでした。";
     }
     return;
