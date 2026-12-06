@@ -14,6 +14,8 @@ const artistForm = document.querySelector("#artist-form");
 const artistInput = document.querySelector("#artist-input");
 const artistList = document.querySelector("#artist-list");
 const homeArtistList = document.querySelector("#home-artist-list");
+const artistListStatus = document.querySelector("#artist-list-status");
+const homeArtistStatus = document.querySelector("#home-artist-status");
 const trackInput = document.querySelector("#track-input");
 const trackList = document.querySelector("#track-list");
 const addTrackForm = document.querySelector("#add-track-form");
@@ -57,6 +59,10 @@ const artistInfoFields = [
 const songNotesForm = document.querySelector("#song-notes-form");
 const lyricsInput = document.querySelector("#lyrics-input");
 const translationInput = document.querySelector("#translation-input");
+const lyricsDisplay = document.querySelector("#lyrics-display");
+const translationDisplay = document.querySelector("#translation-display");
+const editLyricsButton = document.querySelector("#edit-lyrics-button");
+const editTranslationButton = document.querySelector("#edit-translation-button");
 const lyricsTab = document.querySelector("#lyrics-tab");
 const translationTab = document.querySelector("#translation-tab");
 const lyricsPanel = document.querySelector("#lyrics-panel");
@@ -108,15 +114,21 @@ const storageReady = initializeStorage();
 const iconPaths = {
   edit: ["M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4z", "m14.5 6.5 3 3"],
   copy: ["M8 8V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-3", "M5 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z"],
-  paste: ["M9 4h6a2 2 0 0 1 2 2v1H7V6a2 2 0 0 1 2-2z", "M7 6H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2"]
+  paste: ["M9 4h6a2 2 0 0 1 2 2v1H7V6a2 2 0 0 1 2-2z", "M7 6H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2"],
+  star: ["M12 3.5l2.7 5.5 6.1.9-4.4 4.3 1 6-5.4-2.9-5.4 2.9 1-6-4.4-4.3 6.1-.9z"],
+  save: ["M5 3h12l4 4v14H3V3h2z", "M7 3v6h10V3", "M7 21v-8h10v8"],
+  add: ["M12 5v14", "M5 12h14"],
+  search: ["M10.8 18a7.2 7.2 0 1 0 0-14.4 7.2 7.2 0 0 0 0 14.4z", "m16 16 5 5"],
+  translate: ["M4 5h12", "M10 3v2", "M7 5c0 5-2 8-5 10", "M5 9c2 2 4 3 6 4", "m14 20 4-10 4 10", "M15.5 17h5"],
+  append: ["M12 4v16", "m6 14 6 6 6-6"],
+  cancel: ["m6 6 12 12", "M18 6 6 18"],
+  confirm: ["m5 12 4 4L19 6"]
 };
 
-function createIconButton(iconName, label, className, ariaLabel = label) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = className;
+function setButtonIcon(button, iconName, ariaLabel) {
+  button.replaceChildren();
   button.setAttribute("aria-label", ariaLabel);
-
+  button.title = ariaLabel;
   const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   icon.setAttribute("viewBox", "0 0 24 24");
   icon.setAttribute("aria-hidden", "true");
@@ -128,9 +140,68 @@ function createIconButton(iconName, label, className, ariaLabel = label) {
     icon.append(path);
   });
   button.append(icon);
-  if (label) button.append(document.createTextNode(label));
+}
+
+function createIconButton(iconName, className, ariaLabel) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  setButtonIcon(button, iconName, ariaLabel);
   return button;
 }
+
+setButtonIcon(trackPasteButton, "paste", "曲名を貼り付け");
+setButtonIcon(lyricsPasteButton, "paste", "歌詞を貼り付け");
+setButtonIcon(translationPasteButton, "paste", "和訳を貼り付け");
+setButtonIcon(document.querySelector("#artist-form button[type='submit']"), "add", "アーティストを追加");
+setButtonIcon(document.querySelector("#add-track-form button[type='submit']"), "add", "曲を追加");
+setButtonIcon(lookupWordButton, "search", "辞書を検索");
+setButtonIcon(translateSelectionButton, "translate", "選択部分を和訳");
+setButtonIcon(appendTranslationButton, "append", "和訳欄に追加");
+setButtonIcon(songNotesForm.querySelector(".save-notes-button"), "save", "歌詞と和訳を保存");
+setButtonIcon(document.querySelector("#save-translation-endpoint-button"), "save", "翻訳URLを保存");
+setButtonIcon(cancelRenameButton, "cancel", "キャンセル");
+setButtonIcon(renameForm.querySelector("[type='submit']"), "confirm", "変更を保存");
+
+const lyricsNoteField = {
+  input: lyricsInput,
+  display: lyricsDisplay,
+  editButton: editLyricsButton,
+  pasteButton: lyricsPasteButton,
+  extras: lyricsPanel.querySelector(".dictionary-controls")
+};
+const translationNoteField = {
+  input: translationInput,
+  display: translationDisplay,
+  editButton: editTranslationButton,
+  pasteButton: translationPasteButton
+};
+
+function updateNoteField(field, value, isEditing) {
+  if (typeof value !== "string") value = "";
+  const hasSavedValue = value.length > 0;
+  field.input.value = value;
+  field.display.textContent = value;
+  field.display.hidden = !hasSavedValue || isEditing;
+  field.input.hidden = hasSavedValue && !isEditing;
+  field.editButton.hidden = !hasSavedValue || isEditing;
+  field.pasteButton.hidden = field.input.hidden;
+  if (field.extras) field.extras.hidden = field.input.hidden;
+}
+
+function updateNotesSaveButton() {
+  songNotesForm.querySelector(".save-notes-button").hidden = lyricsInput.hidden && translationInput.hidden;
+}
+
+function editNoteField(field, value) {
+  updateNoteField(field, value, true);
+  updateNotesSaveButton();
+  notesStatus.textContent = "";
+  field.input.focus();
+}
+
+editLyricsButton.addEventListener("click", () => editNoteField(lyricsNoteField, lyricsInput.value));
+editTranslationButton.addEventListener("click", () => editNoteField(translationNoteField, translationInput.value));
 
 async function copyTextToClipboard(text, status, successMessage) {
   try {
@@ -470,9 +541,18 @@ function createArtistRow(artist) {
   button.setAttribute("aria-pressed", String(normalizeArtist(activeArtist) === artist.artistKey));
   button.addEventListener("click", () => void searchArtist(artist.name));
 
+  const favoriteButton = createIconButton(
+    "star",
+    "favorite-toggle",
+    artist.isFavorite
+      ? `お気に入りから削除: ${artist.name}`
+      : `お気に入りに追加: ${artist.name}`
+  );
+  favoriteButton.setAttribute("aria-pressed", String(Boolean(artist.isFavorite)));
+  favoriteButton.addEventListener("click", () => void toggleFavorite(artist, favoriteButton));
+
   const iconRenameButton = createIconButton(
     "edit",
-    "",
     "rename-item-button",
     `アーティスト名を変更: ${artist.name}`
   );
@@ -480,8 +560,34 @@ function createArtistRow(artist) {
     type: "artist",
     artistKey: artist.artistKey
   }));
-  row.append(button, iconRenameButton);
+  row.append(button, favoriteButton, iconRenameButton);
   return row;
+}
+
+function setArtistActionStatus(message) {
+  artistListStatus.textContent = message;
+  homeArtistStatus.textContent = message;
+}
+
+async function toggleFavorite(artist, button) {
+  if (!(await storageReady)) {
+    setArtistActionStatus("保存機能を利用できません。ブラウザの設定をご確認ください。");
+    return;
+  }
+  button.disabled = true;
+  const updatedArtist = { ...artist, isFavorite: !artist.isFavorite };
+  try {
+    await saveRecords([updatedArtist], []);
+    artists = artists.map((item) => item.artistKey === artist.artistKey ? updatedArtist : item);
+    setArtistActionStatus(updatedArtist.isFavorite
+      ? `${updatedArtist.name}をお気に入りに追加しました。`
+      : `${updatedArtist.name}をお気に入りから削除しました。`);
+    renderArtists();
+  } catch (error) {
+    console.error("The artist favorite could not be saved to IndexedDB.", error);
+    setArtistActionStatus("お気に入りを保存できませんでした。ブラウザの空き容量をご確認ください。");
+    button.disabled = false;
+  }
 }
 
 function renderArtists() {
@@ -490,14 +596,19 @@ function renderArtists() {
   const sortedArtists = artists.slice().sort((a, b) => a.name.localeCompare(b.name));
   sortedArtists.forEach((artist) => {
     artistList.append(createArtistRow(artist));
-    homeArtistList.append(createArtistRow(artist));
+    if (artist.isFavorite) homeArtistList.append(createArtistRow(artist));
   });
   if (!artists.length) {
     const message = document.createElement("span");
     message.className = "collection-empty";
     message.textContent = "まだアーティストがいません。アーティストを探して追加しましょう。";
     artistList.append(message);
-    homeArtistList.append(message.cloneNode(true));
+  }
+  if (!artists.some((artist) => artist.isFavorite)) {
+    const message = document.createElement("span");
+    message.className = "collection-empty";
+    message.textContent = "星マークでお気に入りにしたアーティストがここに表示されます。";
+    homeArtistList.append(message);
   }
 }
 
@@ -784,8 +895,9 @@ function selectTrack(button, title) {
   selectionPanel.hidden = false;
   songNotesForm.hidden = false;
   setNotesTab("lyrics");
-  lyricsInput.value = song ? song.lyrics : "";
-  translationInput.value = song ? song.translation : "";
+  updateNoteField(lyricsNoteField, song ? song.lyrics : "", false);
+  updateNoteField(translationNoteField, song ? song.translation : "", false);
+  updateNotesSaveButton();
   notesStatus.textContent = song && (song.lyrics || song.translation)
     ? "保存済みの歌詞・和訳を表示しています。"
     : "歌詞と和訳を入力して保存してください。";
@@ -834,7 +946,6 @@ function renderTracks() {
     button.addEventListener("click", () => selectTrack(button, title));
     const iconRenameButton = createIconButton(
       "edit",
-      "",
       "rename-item-button",
       `曲名を変更: ${title}`
     );
@@ -1066,7 +1177,6 @@ async function loadArtistInfo(artist) {
       count.textContent = `${item.count} 回`;
       const copyButton = createIconButton(
         "copy",
-        "コピー",
         "clipboard-button song-copy-button",
         `曲名をコピー: ${item.song}`
       );
@@ -1181,6 +1291,9 @@ songNotesForm.addEventListener("submit", async (event) => {
     const existingIndex = songs.findIndex((item) => item.id === song.id);
     if (existingIndex < 0) songs.push(song);
     else songs[existingIndex] = song;
+    updateNoteField(lyricsNoteField, song.lyrics, false);
+    updateNoteField(translationNoteField, song.translation, false);
+    updateNotesSaveButton();
     notesStatus.textContent = "歌詞と和訳をこの端末に保存しました。";
     storageStatus.textContent = "アーティスト・曲・歌詞はこの端末に保存されます。";
     renderArtists();

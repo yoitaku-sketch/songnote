@@ -344,6 +344,45 @@ button {
   background: #f7faf5;
 }
 
+.favorite-toggle {
+  display: grid;
+  flex: 0 0 auto;
+  width: 38px;
+  min-height: 38px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid #e6e5de;
+  border-radius: 9px;
+  color: #777a72;
+  background: #fff;
+  cursor: pointer;
+}
+
+.favorite-toggle[aria-pressed="true"] {
+  border-color: #e8cf8b;
+  color: #b9821e;
+  background: #fff9e9;
+}
+
+.favorite-toggle[aria-pressed="true"] .action-icon {
+  fill: currentColor;
+}
+
+.favorite-toggle:hover {
+  border-color: #e8cf8b;
+  color: #a87516;
+}
+
+.artist-action-status {
+  margin: 8px 0 0;
+  color: #777a72;
+  font-size: 11px;
+}
+
+.artist-action-status:empty {
+  display: none;
+}
+
 .collection-empty {
   grid-column: 1 / -1;
   padding: 18px;
@@ -853,6 +892,10 @@ h1 span {
   font-weight: 600;
 }
 
+.clipboard-button[hidden] {
+  display: none;
+}
+
 .clipboard-button:hover {
   border-color: #bed0bf;
   background: #f5f8f3;
@@ -1024,12 +1067,13 @@ h1 span {
 }
 
 .rename-dialog-actions button {
+  display: grid;
+  width: 40px;
   min-height: 40px;
-  padding: 0 14px;
+  padding: 0;
+  place-items: center;
   border-radius: 9px;
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .rename-cancel-button {
@@ -1180,15 +1224,31 @@ h1 span {
   color: #b6b7b0;
 }
 
+.saved-note-text {
+  min-height: 100px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #e6e5de;
+  border-radius: 11px;
+  color: var(--ink);
+  background: #fff;
+  font-size: 15px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .save-notes-button {
+  display: grid;
+  width: 42px;
   min-height: 40px;
+  justify-self: end;
+  place-items: center;
   border: 0;
   border-radius: 9px;
   color: white;
   background: var(--green);
   cursor: pointer;
-  font-size: 11px;
-  font-weight: 600;
 }
 
 .save-notes-button:hover {

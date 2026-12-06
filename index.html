@@ -53,6 +53,7 @@
               <button type="button" class="text-button" data-view-target="artists-view">すべて見る <span aria-hidden="true">›</span></button>
             </div>
             <div id="home-artist-list" class="home-artist-list"></div>
+            <p id="home-artist-status" class="artist-action-status" role="status" aria-live="polite"></p>
           </section>
         </section>
 
@@ -67,7 +68,7 @@
               <label class="sr-only" for="artist-input">アーティスト名</label>
               <span class="search-icon" aria-hidden="true"></span>
               <input id="artist-input" name="artist" type="search" placeholder="アーティスト名を検索・追加" autocomplete="off" required>
-              <button type="submit">追加 <span aria-hidden="true">→</span></button>
+              <button type="submit" aria-label="アーティストを追加"></button>
             </form>
             <div class="quick-picks">
               <span>おすすめ</span>
@@ -79,6 +80,7 @@
               <div><span class="list-label">YOUR COLLECTION</span><h2>登録済みアーティスト</h2></div>
             </div>
             <div id="artist-list" class="artist-grid" aria-label="登録済みアーティスト"></div>
+            <p id="artist-list-status" class="artist-action-status" role="status" aria-live="polite"></p>
           </div>
         </section>
 
@@ -119,11 +121,11 @@
             <form id="add-track-form" class="add-track-form" hidden>
               <div class="add-track-label-row">
                 <label for="track-input">曲をリストに追加</label>
-                <button id="paste-track-button" class="clipboard-button" type="button">貼り付け</button>
+                <button id="paste-track-button" class="clipboard-button" type="button" aria-label="曲名を貼り付け"></button>
               </div>
               <div class="add-track-controls">
                 <input id="track-input" name="track" type="text" placeholder="曲名を入力" maxlength="120" required>
-                <button type="submit" aria-label="曲を追加">＋ 追加</button>
+                <button type="submit" aria-label="曲を追加"></button>
               </div>
               <p id="track-clipboard-status" class="clipboard-status" role="status" aria-live="polite"></p>
               <p id="storage-status" role="status" aria-live="polite">データを読み込み中...</p>
@@ -158,29 +160,35 @@
               </div>
               <section id="lyrics-panel" class="notes-panel" role="tabpanel" aria-labelledby="lyrics-tab" tabindex="0">
                 <div class="notes-label-row">
-                  <label class="notes-field-label" for="lyrics-input">歌詞・学習メモ</label>
-                  <button id="paste-lyrics-button" class="clipboard-button" type="button">貼り付け</button>
+                  <span class="notes-field-label">歌詞・学習メモ</span>
+                  <button id="paste-lyrics-button" class="clipboard-button" type="button" aria-label="歌詞を貼り付け"></button>
+                  <button id="edit-lyrics-button" class="clipboard-button note-edit-button" type="button" aria-label="歌詞を編集" hidden></button>
                 </div>
-                <textarea id="lyrics-input" name="lyrics" rows="12" maxlength="20000" placeholder="歌詞や気になったフレーズを入力"></textarea>
+                <p id="lyrics-display" class="saved-note-text" hidden></p>
+                <label class="sr-only" for="lyrics-input">歌詞や気になったフレーズ</label>
+                <textarea id="lyrics-input" name="lyrics" rows="12" maxlength="20000" placeholder="歌詞や気になったフレーズを入力" aria-label="歌詞や気になったフレーズ"></textarea>
                 <div class="dictionary-controls">
                   <p>歌詞欄で単語・熟語・最大6行を選択（オンライン接続が必要）</p>
-                  <button id="lookup-word-button" class="lookup-word-button" type="button">辞書検索</button>
-                  <button id="translate-selection-button" class="lookup-word-button" type="button">選択部分を和訳</button>
+                  <button id="lookup-word-button" class="lookup-word-button" type="button" aria-label="辞書を検索"></button>
+                  <button id="translate-selection-button" class="lookup-word-button" type="button" aria-label="選択部分を和訳"></button>
                 </div>
               </section>
               <section id="translation-panel" class="notes-panel" role="tabpanel" aria-labelledby="translation-tab" tabindex="0" hidden>
                 <div class="notes-label-row">
-                  <label class="notes-field-label" for="translation-input">自分の言葉で和訳を入力</label>
-                  <button id="paste-translation-button" class="clipboard-button" type="button">貼り付け</button>
+                  <span class="notes-field-label">自分の言葉で和訳</span>
+                  <button id="paste-translation-button" class="clipboard-button" type="button" aria-label="和訳を貼り付け"></button>
+                  <button id="edit-translation-button" class="clipboard-button note-edit-button" type="button" aria-label="和訳を編集" hidden></button>
                 </div>
-                <textarea id="translation-input" name="translation" rows="12" maxlength="20000" placeholder="歌詞の意味や気づきを自分の言葉で書き留めましょう"></textarea>
+                <p id="translation-display" class="saved-note-text" hidden></p>
+                <label class="sr-only" for="translation-input">歌詞の意味や気づき</label>
+                <textarea id="translation-input" name="translation" rows="12" maxlength="20000" placeholder="歌詞の意味や気づきを自分の言葉で書き留めましょう" aria-label="歌詞の意味や気づき"></textarea>
               </section>
               <section id="dictionary-results" class="dictionary-results" aria-live="polite" hidden>
                 <h3 id="dictionary-title"></h3>
                 <div id="dictionary-content"></div>
-                <button id="append-translation-button" class="lookup-word-button append-translation-button" type="button" hidden>和訳欄に追加</button>
+                <button id="append-translation-button" class="lookup-word-button append-translation-button" type="button" aria-label="和訳欄に追加" hidden></button>
               </section>
-              <button class="save-notes-button" type="submit">歌詞・和訳を保存</button>
+              <button class="save-notes-button" type="submit" aria-label="歌詞と和訳を保存"></button>
               <p id="notes-status" role="status" aria-live="polite">曲を選択してください。</p>
             </form>
           </div>
@@ -194,7 +202,7 @@
             <label for="translation-endpoint-input">Apps Script ウェブアプリURL</label>
             <div class="translation-endpoint-controls">
               <input id="translation-endpoint-input" type="url" inputmode="url" autocomplete="url" placeholder="https://script.google.com/macros/s/.../exec">
-              <button id="save-translation-endpoint-button" type="button">保存</button>
+              <button id="save-translation-endpoint-button" type="button" aria-label="翻訳URLを保存"></button>
             </div>
             <p id="translation-settings-status" class="translation-settings-status" role="status" aria-live="polite"></p>
           </section>
@@ -222,8 +230,8 @@
           <input id="rename-input" name="name" type="text" maxlength="120" autocomplete="off" required>
           <p id="rename-status" role="status" aria-live="polite"></p>
           <div class="rename-dialog-actions">
-            <button id="cancel-rename-button" class="rename-cancel-button" type="button">キャンセル</button>
-            <button class="rename-submit-button" type="submit">変更を保存</button>
+            <button id="cancel-rename-button" class="rename-cancel-button" type="button" aria-label="キャンセル"></button>
+            <button class="rename-submit-button" type="submit" aria-label="変更を保存"></button>
           </div>
         </form>
       </dialog>
