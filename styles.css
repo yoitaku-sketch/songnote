@@ -896,6 +896,22 @@ h1 span {
   display: none;
 }
 
+.notes-label-row .clipboard-button {
+  display: grid;
+  width: 36px;
+  min-height: 36px;
+  flex: 0 0 36px;
+  padding: 0;
+  place-items: center;
+  color: var(--green-dark);
+}
+
+.notes-label-row .clipboard-button .action-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
 .clipboard-button:hover {
   border-color: #bed0bf;
   background: #f5f8f3;
@@ -1228,10 +1244,10 @@ h1 span {
   min-height: 100px;
   margin: 0;
   padding: 14px;
-  border: 1px solid #e6e5de;
+  border: 1px solid #d7e2d4;
   border-radius: 11px;
   color: var(--ink);
-  background: #fff;
+  background: #edf3e9;
   font-size: 15px;
   line-height: 1.8;
   white-space: pre-wrap;

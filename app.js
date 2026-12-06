@@ -61,8 +61,6 @@ const lyricsInput = document.querySelector("#lyrics-input");
 const translationInput = document.querySelector("#translation-input");
 const lyricsDisplay = document.querySelector("#lyrics-display");
 const translationDisplay = document.querySelector("#translation-display");
-const editLyricsButton = document.querySelector("#edit-lyrics-button");
-const editTranslationButton = document.querySelector("#edit-translation-button");
 const lyricsTab = document.querySelector("#lyrics-tab");
 const translationTab = document.querySelector("#translation-tab");
 const lyricsPanel = document.querySelector("#lyrics-panel");
@@ -166,26 +164,30 @@ setButtonIcon(renameForm.querySelector("[type='submit']"), "confirm", "変更を
 const lyricsNoteField = {
   input: lyricsInput,
   display: lyricsDisplay,
-  editButton: editLyricsButton,
-  pasteButton: lyricsPasteButton,
+  actionButton: lyricsPasteButton,
+  name: "歌詞",
   extras: lyricsPanel.querySelector(".dictionary-controls")
 };
 const translationNoteField = {
   input: translationInput,
   display: translationDisplay,
-  editButton: editTranslationButton,
-  pasteButton: translationPasteButton
+  actionButton: translationPasteButton,
+  name: "和訳"
 };
 
 function updateNoteField(field, value, isEditing) {
   if (typeof value !== "string") value = "";
   const hasSavedValue = value.length > 0;
+  const isDisplayingSavedValue = hasSavedValue && !isEditing;
   field.input.value = value;
   field.display.textContent = value;
-  field.display.hidden = !hasSavedValue || isEditing;
-  field.input.hidden = hasSavedValue && !isEditing;
-  field.editButton.hidden = !hasSavedValue || isEditing;
-  field.pasteButton.hidden = field.input.hidden;
+  field.display.hidden = !isDisplayingSavedValue;
+  field.input.hidden = isDisplayingSavedValue;
+  setButtonIcon(
+    field.actionButton,
+    isDisplayingSavedValue ? "edit" : "paste",
+    isDisplayingSavedValue ? `${field.name}を編集` : `${field.name}を貼り付け`
+  );
   if (field.extras) field.extras.hidden = field.input.hidden;
 }
 
@@ -200,8 +202,16 @@ function editNoteField(field, value) {
   field.input.focus();
 }
 
-editLyricsButton.addEventListener("click", () => editNoteField(lyricsNoteField, lyricsInput.value));
-editTranslationButton.addEventListener("click", () => editNoteField(translationNoteField, translationInput.value));
+function handleNoteFieldAction(field) {
+  if (!field.display.hidden) {
+    editNoteField(field, field.input.value);
+    return;
+  }
+  void pasteIntoField(field.input, notesStatus, field.name);
+}
+
+lyricsPasteButton.addEventListener("click", () => handleNoteFieldAction(lyricsNoteField));
+translationPasteButton.addEventListener("click", () => handleNoteFieldAction(translationNoteField));
 
 async function copyTextToClipboard(text, status, successMessage) {
   try {
@@ -1227,12 +1237,6 @@ document.querySelectorAll(".artist-chip:not(.saved-artist-chip)").forEach((butto
 
 trackPasteButton.addEventListener("click", () => {
   void pasteIntoField(trackInput, trackClipboardStatus, "曲名", true);
-});
-lyricsPasteButton.addEventListener("click", () => {
-  void pasteIntoField(lyricsInput, notesStatus, "歌詞");
-});
-translationPasteButton.addEventListener("click", () => {
-  void pasteIntoField(translationInput, notesStatus, "和訳");
 });
 
 addTrackForm.addEventListener("submit", async (event) => {

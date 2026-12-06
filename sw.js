@@ -1,4 +1,4 @@
-const CACHE_NAME = "songnote-shell-v14";
+const CACHE_NAME = "songnote-shell-v15";
 const APP_SHELL = [
   "./",
   "./index.html",
