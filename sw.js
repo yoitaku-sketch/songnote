@@ -1,4 +1,4 @@
-const CACHE_NAME = "songnote-shell-v20";
+const CACHE_NAME = "songnote-shell-v21";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -33,18 +33,20 @@ self.addEventListener("fetch", (event) => {
   if (requestUrl.origin !== self.location.origin) return;
 
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
+    fetch(event.request).then((response) => {
+      if (response.ok && response.type === "basic") {
+        const responseCopy = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseCopy));
+      }
+      return response;
+    }).catch(async () => {
+      const cachedResponse = await caches.match(event.request);
       if (cachedResponse) return cachedResponse;
-      return fetch(event.request).then((response) => {
-        if (response.ok && response.type === "basic") {
-          const responseCopy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseCopy));
-        }
-        return response;
-      }).catch(() => {
-        if (event.request.mode === "navigate") return caches.match("./index.html");
-        throw new Error("This resource is unavailable offline.");
-      });
+      if (event.request.mode === "navigate") {
+        const indexResponse = await caches.match("./index.html");
+        if (indexResponse) return indexResponse;
+      }
+      throw new Error("This resource is unavailable offline.");
     })
   );
 });
