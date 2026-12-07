@@ -453,6 +453,55 @@ button {
   margin-top: 12px;
 }
 
+.artist-result-section {
+  display: grid;
+  gap: 7px;
+}
+
+.artist-result-section h3 {
+  margin: 4px 0 0;
+  color: #85877f;
+  font-size: 10px;
+  letter-spacing: .08em;
+}
+
+.artist-result-list {
+  display: grid;
+  gap: 7px;
+}
+
+.artist-registration-confirmation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid #bed0bf;
+  border-radius: 10px;
+  background: #f7faf5;
+}
+
+.artist-registration-confirmation p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.artist-registration-confirmation button {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  color: #fff;
+  background: var(--green);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .artist-search-result {
   display: flex;
   min-width: 0;
@@ -470,6 +519,12 @@ button {
 .artist-search-result:hover {
   border-color: #bed0bf;
   background: #f7faf5;
+}
+
+.artist-search-result[aria-pressed="true"] {
+  border-color: #75a088;
+  background: #edf4e9;
+  box-shadow: 0 0 0 2px rgba(47, 103, 79, .08);
 }
 
 .artist-search-result-name {

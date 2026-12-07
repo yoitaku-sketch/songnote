@@ -76,7 +76,20 @@
               <button type="button" class="artist-chip" data-artist="Billy Joel">Billy Joel</button>
               <button type="button" class="artist-chip" data-artist="Heart">Heart</button>
             </div>
-            <div id="artist-search-results" class="artist-search-results" aria-label="アーティスト検索結果"></div>
+            <div id="artist-search-results" class="artist-search-results" aria-label="アーティスト検索結果">
+              <section id="saved-artist-search-section" class="artist-result-section" hidden>
+                <h3>登録済みから一致</h3>
+                <div id="saved-artist-search-results" class="artist-result-list"></div>
+              </section>
+              <section id="api-artist-search-section" class="artist-result-section" hidden>
+                <h3>API検索結果</h3>
+                <div id="api-artist-search-results" class="artist-result-list"></div>
+              </section>
+              <div id="artist-registration-confirmation" class="artist-registration-confirmation" hidden>
+                <p id="artist-registration-selection"></p>
+                <button id="register-artist-button" type="button">登録する</button>
+              </div>
+            </div>
             <p id="artist-search-status" class="artist-action-status" role="status" aria-live="polite"></p>
             <div class="shelf-heading artist-shelf-heading">
               <div><span class="list-label">YOUR COLLECTION</span><h2>登録済みアーティスト</h2></div>
