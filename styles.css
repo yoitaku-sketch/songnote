@@ -868,31 +868,48 @@ h1 span {
   border-top: 1px solid #eeece5;
 }
 
-.artist-info-panel h2 {
-  margin: 0 0 10px;
-  color: #373a35;
-  font-size: 15px;
+.recommendation-tabs {
+  display: flex;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #f0f1eb;
+}
+
+.recommendation-tab {
+  min-height: 36px;
+  flex: 1 1 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  color: #777b72;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
   font-weight: 600;
 }
 
-.artist-info-panel > p {
+.recommendation-tab.is-active {
+  color: var(--green-dark);
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(48, 47, 36, .12);
+}
+
+.recommendation-tab:focus-visible {
+  outline: 2px solid #75a088;
+  outline-offset: 2px;
+}
+
+.recommendation-panel {
+  margin-top: 15px;
+}
+
+.recommendation-status {
   margin: 0;
   color: #85877f;
   font-size: 11px;
   line-height: 1.7;
-}
-
-.song-stats-section {
-  margin-top: 18px;
-  padding-top: 15px;
-  border-top: 1px solid #eeece5;
-}
-
-.song-stats-section h3 {
-  margin: 0 0 9px;
-  color: #373a35;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .song-stats-list {

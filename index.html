@@ -117,13 +117,20 @@
                 <p>曲がここに表示されます。</p>
               </div>
             </div>
-            <section id="artist-info-panel" class="artist-info-panel" aria-labelledby="artist-info-title" hidden>
-              <h2 id="artist-info-title">setlist.fm セットリスト</h2>
-              <p id="artist-info-status" role="status" aria-live="polite"></p>
-              <section id="song-stats-section" class="song-stats-section" aria-labelledby="song-stats-title" hidden>
-                <h3 id="song-stats-title">よく演奏される曲</h3>
-                <ol id="song-stats-list" class="song-stats-list"></ol>
-                <p id="song-stats-status" class="clipboard-status" role="status" aria-live="polite"></p>
+            <section id="artist-info-panel" class="artist-info-panel" aria-label="外部サービスの曲一覧" hidden>
+              <div class="recommendation-tabs" role="tablist" aria-label="外部サービスの曲一覧">
+                <button id="setlist-tab" class="recommendation-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="setlist-panel" tabindex="0">setlist.fm セットリスト</button>
+                <button id="popular-songs-tab" class="recommendation-tab" type="button" role="tab" aria-selected="false" aria-controls="popular-songs-panel" tabindex="-1">ListenBrainz 人気曲</button>
+              </div>
+              <section id="setlist-panel" class="recommendation-panel" role="tabpanel" aria-labelledby="setlist-tab" tabindex="0">
+                <p id="setlist-status" class="recommendation-status" role="status" aria-live="polite"></p>
+                <ol id="setlist-ranking-list" class="song-stats-list"></ol>
+                <p id="setlist-copy-status" class="clipboard-status" role="status" aria-live="polite"></p>
+              </section>
+              <section id="popular-songs-panel" class="recommendation-panel" role="tabpanel" aria-labelledby="popular-songs-tab" tabindex="0" hidden>
+                <p id="popular-songs-status" class="recommendation-status" role="status" aria-live="polite"></p>
+                <ol id="popular-songs-list" class="song-stats-list"></ol>
+                <p id="popular-songs-copy-status" class="clipboard-status" role="status" aria-live="polite"></p>
               </section>
             </section>
             <form id="add-track-form" class="add-track-form" hidden>

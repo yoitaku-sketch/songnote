@@ -29,10 +29,16 @@ const trackInput = document.querySelector("#track-input");
 const trackList = document.querySelector("#track-list");
 const addTrackForm = document.querySelector("#add-track-form");
 const artistInfoPanel = document.querySelector("#artist-info-panel");
-const artistInfoStatus = document.querySelector("#artist-info-status");
-const songStatsSection = document.querySelector("#song-stats-section");
-const songStatsList = document.querySelector("#song-stats-list");
-const songStatsStatus = document.querySelector("#song-stats-status");
+const setlistStatus = document.querySelector("#setlist-status");
+const setlistTab = document.querySelector("#setlist-tab");
+const popularSongsTab = document.querySelector("#popular-songs-tab");
+const setlistPanel = document.querySelector("#setlist-panel");
+const popularSongsPanel = document.querySelector("#popular-songs-panel");
+const setlistRankingList = document.querySelector("#setlist-ranking-list");
+const setlistCopyStatus = document.querySelector("#setlist-copy-status");
+const popularSongsList = document.querySelector("#popular-songs-list");
+const popularSongsStatus = document.querySelector("#popular-songs-status");
+const popularSongsCopyStatus = document.querySelector("#popular-songs-copy-status");
 const trackClipboardStatus = document.querySelector("#track-clipboard-status");
 const trackPasteButton = document.querySelector("#paste-track-button");
 const lyricsPasteButton = document.querySelector("#paste-lyrics-button");
@@ -252,6 +258,19 @@ function setNotesTab(tab, focusTab = false) {
   if (focusTab) (showLyrics ? lyricsTab : translationTab).focus();
 }
 
+function setRecommendationTab(tab, focusTab = false) {
+  const showSetlist = tab === "setlist";
+  setlistTab.setAttribute("aria-selected", String(showSetlist));
+  setlistTab.tabIndex = showSetlist ? 0 : -1;
+  setlistTab.classList.toggle("is-active", showSetlist);
+  popularSongsTab.setAttribute("aria-selected", String(!showSetlist));
+  popularSongsTab.tabIndex = showSetlist ? -1 : 0;
+  popularSongsTab.classList.toggle("is-active", !showSetlist);
+  setlistPanel.hidden = !showSetlist;
+  popularSongsPanel.hidden = showSetlist;
+  if (focusTab) (showSetlist ? setlistTab : popularSongsTab).focus();
+}
+
 lyricsTab.addEventListener("click", () => setNotesTab("lyrics"));
 translationTab.addEventListener("click", () => setNotesTab("translation"));
 [lyricsTab, translationTab].forEach((tab) => {
@@ -266,6 +285,23 @@ translationTab.addEventListener("click", () => setNotesTab("translation"));
           : (currentIndex + (event.key === "ArrowRight" ? 1 : -1) + 2) % 2;
       const nextTab = nextIndex === 0 ? "lyrics" : "translation";
       setNotesTab(nextTab, true);
+    }
+  });
+});
+
+setlistTab.addEventListener("click", () => setRecommendationTab("setlist"));
+popularSongsTab.addEventListener("click", () => setRecommendationTab("popular"));
+[setlistTab, popularSongsTab].forEach((tab) => {
+  tab.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      const currentIndex = [setlistTab, popularSongsTab].indexOf(tab);
+      const nextIndex = event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? 1
+          : (currentIndex + (event.key === "ArrowRight" ? 1 : -1) + 2) % 2;
+      setRecommendationTab(nextIndex === 0 ? "setlist" : "popular", true);
     }
   });
 });
@@ -1154,11 +1190,13 @@ renameDialog.addEventListener("close", () => {
 async function loadSetlist(mbid) {
   const requestId = ++setlistRequestId;
   artistInfoPanel.hidden = false;
-  artistInfoStatus.hidden = false;
-  artistInfoStatus.textContent = "セットリストを読み込み中...";
-  songStatsSection.hidden = true;
-  songStatsList.replaceChildren();
-  songStatsStatus.textContent = "";
+  setRecommendationTab("setlist");
+  setlistStatus.textContent = "セットリストを読み込み中...";
+  popularSongsStatus.textContent = "人気曲を読み込み中...";
+  setlistRankingList.replaceChildren();
+  popularSongsList.replaceChildren();
+  setlistCopyStatus.textContent = "";
+  popularSongsCopyStatus.textContent = "";
 
   const url = new URL(artistApiEndpoint);
   url.searchParams.set("mbid", mbid);
@@ -1169,54 +1207,89 @@ async function loadSetlist(mbid) {
     if (!data || typeof data !== "object" || Array.isArray(data)) {
       throw new Error("セットリストの形式が正しくありません。");
     }
-    const songStats = data.songStats === undefined ? [] : data.songStats;
-    if (!Array.isArray(songStats)) {
-      throw new Error("セットリスト情報の形式が正しくありません。");
-    }
-    const validSongStats = songStats.map((item) => {
-      if (
-        !item ||
-        typeof item !== "object" ||
-        typeof item.song !== "string" ||
-        !item.song.trim() ||
-        typeof item.count !== "number" ||
-        !Number.isFinite(item.count)
-      ) {
-        throw new Error("セットリスト情報の形式が正しくありません。");
-      }
-      return { song: item.song.trim(), count: item.count };
-    });
+    const setlistRanking = parseRecommendedSongs(
+      data.setlistRanking === undefined ? data.songStats : data.setlistRanking,
+      "セットリスト情報"
+    );
+    const popularSongs = parseRecommendedSongs(data.popularSongs, "人気曲情報");
     if (requestId !== setlistRequestId) return;
 
-    validSongStats.forEach((item) => {
-      const row = document.createElement("li");
-      const title = document.createElement("span");
-      title.className = "song-stats-title";
-      title.textContent = item.song;
-      const count = document.createElement("span");
-      count.className = "song-stats-count";
-      count.textContent = `${item.count} 回`;
-      const copyButton = createIconButton(
-        "copy",
-        "clipboard-button song-copy-button",
-        `曲名をコピー: ${item.song}`
-      );
-      copyButton.addEventListener("click", () => {
-        void copyTextToClipboard(item.song, songStatsStatus, `「${item.song}」をコピーしました。`);
-      });
-      row.append(title, count, copyButton);
-      songStatsList.append(row);
-    });
-    songStatsSection.hidden = validSongStats.length === 0;
-    artistInfoStatus.textContent = validSongStats.length
-      ? ""
-      : "セットリストが見つかりませんでした。";
-    artistInfoStatus.hidden = validSongStats.length > 0;
+    renderRecommendedSongs(
+      setlistRanking,
+      setlistRankingList,
+      setlistStatus,
+      setlistCopyStatus,
+      "セットリストが見つかりませんでした。"
+    );
+    renderRecommendedSongs(
+      popularSongs,
+      popularSongsList,
+      popularSongsStatus,
+      popularSongsCopyStatus,
+      "人気曲が見つかりませんでした。"
+    );
   } catch (error) {
     if (requestId !== setlistRequestId) return;
     console.error("The setlist could not be loaded from the API.", error);
-    artistInfoStatus.textContent = "セットリストを取得できませんでした。通信状態をご確認ください。";
+    setlistStatus.textContent = "セットリストを取得できませんでした。通信状態をご確認ください。";
+    popularSongsStatus.textContent = "人気曲を取得できませんでした。通信状態をご確認ください。";
   }
+}
+
+function parseRecommendedSongs(items, label) {
+  if (items === undefined) return [];
+  if (!Array.isArray(items)) throw new Error(`${label}の形式が正しくありません。`);
+  return items.map((item) => {
+    const song = typeof item === "string"
+      ? item
+      : item && typeof item === "object" && !Array.isArray(item)
+        ? item.song || item.title || item.track_name || item.recording_name || item.name
+        : "";
+    if (typeof song !== "string" || !song.trim()) {
+      throw new Error(`${label}の形式が正しくありません。`);
+    }
+
+    let count;
+    if (item && typeof item === "object" && !Array.isArray(item)) {
+      const countKey = ["count", "listenCount", "listen_count", "total_listen_count"]
+        .find((key) => item[key] !== undefined);
+      if (countKey !== undefined) {
+        if (typeof item[countKey] !== "number" || !Number.isFinite(item[countKey])) {
+          throw new Error(`${label}の形式が正しくありません。`);
+        }
+        count = item[countKey];
+      }
+    }
+    return { song: song.trim(), count };
+  });
+}
+
+function renderRecommendedSongs(items, list, status, copyStatus, emptyMessage) {
+  list.replaceChildren();
+  items.forEach((item) => {
+    const row = document.createElement("li");
+    const title = document.createElement("span");
+    title.className = "song-stats-title";
+    title.textContent = item.song;
+    row.append(title);
+    if (item.count !== undefined) {
+      const count = document.createElement("span");
+      count.className = "song-stats-count";
+      count.textContent = `${item.count} 回`;
+      row.append(count);
+    }
+    const copyButton = createIconButton(
+      "copy",
+      "clipboard-button song-copy-button",
+      `曲名をコピー: ${item.song}`
+    );
+    copyButton.addEventListener("click", () => {
+      void copyTextToClipboard(item.song, copyStatus, `「${item.song}」をコピーしました。`);
+    });
+    row.append(copyButton);
+    list.append(row);
+  });
+  status.textContent = items.length ? "" : emptyMessage;
 }
 
 function renderArtistSearchResults(results) {
@@ -1413,10 +1486,13 @@ async function selectArtist(record) {
     const requestId = ++setlistRequestId;
     renderTracksForSelection(record);
     artistInfoPanel.hidden = false;
-    artistInfoStatus.hidden = false;
-    songStatsList.replaceChildren();
-    songStatsSection.hidden = true;
-    artistInfoStatus.textContent = "このアーティストのIDを検索中...";
+    setRecommendationTab("setlist");
+    setlistRankingList.replaceChildren();
+    popularSongsList.replaceChildren();
+    popularSongsStatus.textContent = "";
+    setlistCopyStatus.textContent = "";
+    popularSongsCopyStatus.textContent = "";
+    setlistStatus.textContent = "このアーティストのIDを検索中...";
     try {
       const results = await fetchArtistSearchResults(record.name);
       const exactMatches = results.filter((artist) => (
@@ -1437,7 +1513,7 @@ async function selectArtist(record) {
     } catch (error) {
       if (requestId !== setlistRequestId) return;
       console.error("The setlist.fm MBID for the saved artist could not be resolved.", error);
-      artistInfoStatus.textContent = error.message || "アーティストのMBIDを取得できませんでした。";
+      setlistStatus.textContent = error.message || "アーティストのMBIDを取得できませんでした。";
     }
     return;
   }
